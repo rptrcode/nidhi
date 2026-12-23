@@ -1,0 +1,13 @@
+[Unit]
+Description=Nidhi Wealth reverse SSH tunnel
+Wants=nidhi-api.service
+After=nidhi-api.service
+
+[Service]
+ExecStart=/usr/bin/ssh -F %h/.config/nidhi/ssh_config -NT nidhi-tunnel-oci
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

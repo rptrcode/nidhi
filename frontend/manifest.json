@@ -1,0 +1,10 @@
+{
+  "name": "ನಿಧಿ (Nidhi) — Indian Personal Finance",
+  "short_name": "ನಿಧಿ (Nidhi)",
+  "description": "Single-user Indian finance manager for Banks, Credit Cards, Cash, Wallets, Bills, Vehicles, Quotas & SMS Parsing.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#E4E9FA",
+  "theme_color": "#7C69EF",
+  "icons": []
+}

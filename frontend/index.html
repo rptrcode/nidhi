@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#7C69EF" />
+  <title>ನಿಧಿ (Nidhi) — Indian Personal Finance</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <div class="app-backdrop">
+    <div class="app-shell">
+      <!-- Desktop Sidebar / Mobile Drawer -->
+      <aside id="sidebar" class="sidebar" aria-label="Primary navigation">
+        <div class="sidebar-top">
+          <div class="brand" data-nav="dashboard">
+            <div class="brand-logo" aria-hidden="true">
+              <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+                <path d="M16 2.5L27.5 9.2V22.8L16 29.5L4.5 22.8V9.2L16 2.5Z" stroke="#1E1E2D" stroke-width="2.2" fill="#EAE8FE"/>
+                <text x="16" y="21" text-anchor="middle" font-size="14" font-weight="700" fill="#5B4CE6">₹</text>
+              </svg>
+            </div>
+            <span class="brand-name">ನಿಧಿ <span class="brand-sub">(Nidhi)</span></span>
+            <button id="closeDrawerBtn" class="icon-btn mobile-only" aria-label="Close menu">✕</button>
+          </div>
+
+          <nav class="nav-list">
+            <button class="nav-item active" data-nav="dashboard">
+              <span class="nav-icon">⊞</span><span>Dashboard</span>
+            </button>
+            <button class="nav-item" data-nav="transactions">
+              <span class="nav-icon">⇄</span><span>Transactions</span>
+            </button>
+            <button class="nav-item" data-nav="banking">
+              <span class="nav-icon">🏛</span><span>Banking</span>
+            </button>
+            <button class="nav-item" data-nav="cards">
+              <span class="nav-icon">💳</span><span>Credit Cards</span>
+            </button>
+            <button class="nav-item" data-nav="wallets">
+              <span class="nav-icon">👛</span><span>Wallets &amp; Cash</span>
+            </button>
+            <button class="nav-item" data-nav="bills">
+              <span class="nav-icon">⚡</span><span>Bills &amp; Reminders</span>
+              <span id="sidebarReminderBadge" class="nav-badge hidden">0</span>
+            </button>
+            <button class="nav-item" data-nav="vehicles">
+              <span class="nav-icon">🚗</span><span>Vehicles &amp; Tags</span>
+            </button>
+            <button class="nav-item" data-nav="quotas">
+              <span class="nav-icon">◎</span><span>Monthly Quotas</span>
+            </button>
+            <button class="nav-item" data-nav="sms">
+              <span class="nav-icon">✉</span><span>SMS &amp; Import</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-bottom">
+          <button class="nav-item" data-nav="settings">
+            <span class="nav-icon">⚙</span><span>Settings &amp; Backup</span>
+          </button>
+        </div>
+      </aside>
+      <div id="drawerOverlay" class="drawer-overlay hidden"></div>
+
+      <!-- Main Workspace -->
+      <main class="main-area">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button id="openDrawerBtn" class="icon-btn mobile-only" aria-label="Open menu">☰</button>
+            <div>
+              <h1 id="greetingTitle" class="greeting-title">Good morning</h1>
+              <p id="greetingSub" class="greeting-sub">Personal wealth tracker · India (₹)</p>
+            </div>
+          </div>
+
+          <div class="topbar-right">
+            <div class="search-box">
+              <input id="globalSearch" type="search" placeholder="Search merchant, tag, account..." autocomplete="off" />
+              <span class="search-icon" aria-hidden="true">⌕</span>
+            </div>
+            <button id="quickAddBtn" class="btn btn-primary btn-sm">+ Add Entry</button>
+            <button id="notifBellBtn" class="icon-btn notif-btn" title="Upcoming Bills & Reminders" aria-label="Reminders">
+              🔔
+              <span id="bellBadge" class="bell-badge hidden">0</span>
+            </button>
+            <div id="userChip" class="user-chip" data-nav="settings" title="Profile & Settings">
+              <span id="userChipName" class="user-chip-name">User</span>
+              <div id="userAvatar" class="avatar">U</div>
+            </div>
+          </div>
+        </header>
+
+        <!-- Dynamic View Container -->
+        <div id="viewRoot" class="view-root"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+    <button class="mnav-btn active" data-nav="dashboard"><span>⊞</span><small>Home</small></button>
+    <button class="mnav-btn" data-nav="transactions"><span>⇄</span><small>History</small></button>
+    <button id="mobileFabBtn" class="mnav-fab" aria-label="Add transaction">+</button>
+    <button class="mnav-btn" data-nav="cards"><span>💳</span><small>Cards</small></button>
+    <button class="mnav-btn" data-nav="sms"><span>✉</span><small>SMS</small></button>
+  </nav>
+
+  <!-- Reusable Modal Shell -->
+  <div id="modalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div id="modalBox" class="modal-box">
+      <div class="modal-header">
+        <h2 id="modalTitle" class="modal-title">Modal</h2>
+        <button id="modalCloseBtn" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

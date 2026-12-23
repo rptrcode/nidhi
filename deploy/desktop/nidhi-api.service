@@ -1,0 +1,14 @@
+[Unit]
+Description=Nidhi Wealth loopback API
+
+[Service]
+WorkingDirectory=%h/.local/share/nidhi/app
+EnvironmentFile=%h/.config/nidhi/api.env
+ExecStart=%h/.local/share/nidhi/app/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 9169
+Restart=always
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

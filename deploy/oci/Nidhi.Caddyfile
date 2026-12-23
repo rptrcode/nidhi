@@ -1,0 +1,18 @@
+nidhi.example.com {
+    @nidhi {
+        path /api/health /api/auth/sign-in /api/auth/sign-out /api/accounts /api/transactions/expenses
+    }
+
+    handle @nidhi {
+        reverse_proxy 127.0.0.1:19169 {
+            transport http {
+                dial_timeout 3s
+                response_header_timeout 10s
+            }
+        }
+    }
+
+    handle {
+        respond 404
+    }
+}

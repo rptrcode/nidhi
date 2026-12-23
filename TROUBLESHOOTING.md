@@ -1,0 +1,30 @@
+# NidhiWealth Troubleshooting Guide
+
+This guide tracks resolved non-trivial issues, root causes, and fixes for NidhiWealth.
+
+---
+
+## Android Phone UI Dump Returns a Null Root Node
+
+- **Symptoms:** `uiautomator dump` returns `null root node` even with Nidhi Wealth visible on an unlocked phone.
+- **Fallback:** Run the same smoke steps with the visible app controls and verify the screenshots and FastAPI responses. Use USB forwarding to port 9169 and a disposable SQLite database. Keep USB stay-awake enabled on the test phone. If the phone is locked, ask the owner to unlock it.
+
+## Android CLI Gradle Build Reports Empty Java Trust Anchors
+
+- **Symptoms:** The Gradle wrapper starts, then HTTPS requests fail with `the trustAnchors parameter must be non-empty`.
+- **Root cause:** An extracted Ubuntu JDK can contain a `cacerts` symlink to a system trust store that was never created because the package was extracted without installation.
+- **Fix:** Set `JAVA_HOME` to a complete JDK with a working trust store. For the staged Phase 0.3 build, pointing `javax.net.ssl.trustStore` at the `cacerts` bundled with Android CLI allowed Gradle to resolve dependencies and build the APK.
+
+## Indian Bank `.xls` Downloads Fail Strict Binary Excel Parsers
+
+- **Symptoms:** Uploading an `.xls` statement downloaded from HDFC, SBI, or ICICI fails with `xlrd.biffh.XLRDError: Unsupported format, or corrupt file`.
+- **Root Cause:** Many Indian bank portals save HTML `<table>` markup or tab-separated text with a `.xls` file extension rather than true BIFF8 binary Excel format.
+- **Fix ([`backend/importer.py`](backend/importer.py)):** `_read_raw_rows()` tries `xlrd` first for true binary `.xls` files and falls back automatically to `_HTMLTableParser` (for HTML tables) or TSV/CSV decoding.
+- **Prevention / Verification:** Covered by `tests/test_importer.py` (`test_html_disguised_xls_import`). Run `.venv/bin/pytest tests/test_importer.py -v`.
+
+## SMS Amount Extraction Picking Available Balance Instead of Transaction Amount
+
+- **Symptoms:** Bank SMS alerts containing both transaction amount and `Avl Bal: Rs.98,110` or `Avl Lmt: Rs.1,80,000` could extract the wrong number if regex order changes.
+- **Root Cause:** Multiple `Rs.`/`INR` currency tokens appear in a single Indian bank SMS alert.
+- **Fix ([`backend/sms_parser.py`](backend/sms_parser.py)):** `_extract_amount()` strips everything after `Avl Bal` / `Available Limit` / `Bal:` before scanning for the primary transaction amount.
+- **Prevention / Verification:** Verified across HDFC, SBI, ICICI, Axis, Amazon Pay, and Flipkart SMS cases in `tests/test_sms_parser.py`.
