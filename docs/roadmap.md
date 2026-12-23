@@ -40,6 +40,7 @@ Difficulty estimates cover the work needed for the target backend and Android ap
 | Medium | Core | Planned | Card payments, cash transfers, and recurring bills | Show due dates and record payments or transfers using server-side balance updates. |
 | Medium | Core | Planned | Vehicles and renewals | Show vehicle details, linked spending, and insurance, PUC, and service dates. |
 | Medium | Core | Planned | Tasks and upcoming items | Add due dates and completion first. Add recurrence and combine with existing dues. |
+| Medium | Core | Planned | Habits under Tasks | Add daily check-ins and a seven-day history in Phase 3. Defer charts and home-screen widgets. |
 | Medium | Core | Planned | Manual bank SMS and statement import | Implement server preview and commit flows using prototype fixtures. Review ambiguous matches and keep CSV/Excel export available. |
 | Medium | Core | Planned | Local backup and restore | Define a versioned export and verify restore into a separate instance. |
 | Medium | Core | Planned | Diary and item records | Save dated notes and tagged items, with basic search. |
@@ -126,14 +127,18 @@ Confirm the target hostname, OCI instance and SSH ingress source, desktop servic
 
 ### 3 Tasks, recurring bills, and reminders
 
+- Use one compact Tasks list grouped into Today, Upcoming, and Someday. Each row has a completion control, title, and due time or reminder indicator when set. Use one Add task action and put extra fields in task details.
 - Add tasks with due dates, completion, and simple recurrence. Reuse existing bill, card, utility, and vehicle due dates in a unified upcoming view. Keep bill payment status linked to finance records.
 - Store reminder preferences on the server and sync them to Android for local scheduling. Reconcile edits, snoozes, completions, and device restarts. Use ordinary notifications for bill reminders. Evaluate exact alarms only for a workflow that requires precise timing.
 - Offer a prefilled Add to Calendar action first. Treat reading the device calendar and two-way calendar sync as separate opt-in features.
+- Add **Habits** within the Tasks destination after basic tasks and reminders. Show one compact row per habit with its name, a one-tap check-in for today, and seven date markers for today and the previous six days. Use a checkmark for each completed day. Save check-ins through FastAPI and show the confirmed state on Android. Leave charts and home-screen widgets for a later slice.
+- **Habits acceptance check:** Check in on Android, verify that today's marker is checked, and relaunch the app. Confirm the checkmark persists and the row still shows seven days. Repeating the same check-in must leave one saved record for that habit and date.
 - **Exit check:** Edit a reminder on desktop, receive the updated notification on Android after sync, and confirm the earlier reminder has been canceled.
 
 ### 4 Diary, item photos, and voice notes
 
-- Add dated diary entries and item records with tags, search, and photo attachments. Let users attach the same kind of media to a transaction or task. Capture photos natively on Android and support upload from desktop.
+- Start Journal with a New note action for dated entries and ideas. Add item records with tags, search, and photo attachments. Let users attach the same kind of media to a transaction or task. Capture photos natively on Android and support upload from desktop.
+- Once Journal can save notes, prioritize **Create task from a note** as its first follow-on. Create the task in Tasks with the note title and a link back to the source note.
 - Record voice notes using Android's microphone and the desktop browser over HTTPS. Save audio before processing, show transcription status, and let users edit the transcript before saving an entry or creating a task.
 - Run transcription in a local worker. Keep audio available after processing failures. Preserve pending captures on Android while the desktop is unavailable. Extend backup and restore to cover photos, recordings, and their record links.
 - **Exit check:** Capture a receipt and an offline voice note on Android. Reconnect, complete transcription, and verify the files and links on desktop and in a test restore.
@@ -148,6 +153,28 @@ Confirm the target hostname, OCI instance and SSH ingress source, desktop servic
 ## Follow-on feature details
 
 These are candidate entry points. The backlog status determines which items are scheduled.
+
+### Short-term candidates
+
+Use the existing Overview, Finance, Tasks, and Journal destinations.
+
+| Idea | Where it fits | First usable scope |
+|---|---|---|
+| Create task from a note | Journal → Tasks | First follow-on after Journal can save notes. Copy the title into a new task and preserve the link back to the original note. Verify on Android that the action creates one task and its link opens the source note. |
+| Remind me later | Tasks | Snooze a reminder until tomorrow, next week, or a chosen date. Keep the task open and replace the scheduled reminder. |
+| Weekly check-in | Overview | Once Finance, Tasks, and Habits have useful data, show upcoming bills and tasks, habits checked in this week, and bank alerts awaiting review. Open each item in its existing view. |
+| Find past expenses | Finance | Search ledger descriptions and filter by account or date. |
+
+### Long-term candidates
+
+| Idea | Where it fits | First usable scope |
+|---|---|---|
+| Subscriptions and renewals | Finance + Tasks | Track the amount, next charge or renewal date, and reminder for subscriptions, insurance, and memberships. |
+| Savings goals | Finance | Set a target amount and date. Show progress from recorded contributions. |
+| Link related records | Journal + Finance + Tasks | Connect related records, such as a purchase expense, receipt, note, and warranty reminder. Build on the note-to-task link and attachment support. |
+| Home-screen shortcuts | Android → Journal or Tasks | Once the core flows are stable, add shortcuts to New note, Add task, and Check in to a habit. |
+
+### Other follow-on candidates
 
 | Feature | Value | When to consider it |
 |---|---|---|
