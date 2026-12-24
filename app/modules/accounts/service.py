@@ -12,9 +12,20 @@ class AccountService:
     def __init__(self, repository: AccountRepository) -> None:
         self._repository = repository
 
-    def create(self, name: str, opening_balance_paise: int) -> Account:
+    def create(self, name: str, opening_balance_paise: int, sms_suffix: str | None = None) -> Account:
         """Open an account with the requested opening balance."""
-        return self._repository.create(name, opening_balance_paise)
+        return self._repository.create(name, opening_balance_paise, sms_suffix)
+
+    def unique_sms_match(self, suffix: str, bank: str | None) -> int | None:
+        """Suggest an account only when the requested pair has a single match."""
+        matches = self._repository.sms_matches(suffix, bank)
+        return matches[0] if len(matches) == 1 else None
+
+    def link_sms(self, account_id: int, suffix: str, bank: str) -> int:
+        """Save an explicit link for one existing bank account."""
+        if not self._repository.link_sms(account_id, suffix, bank):
+            raise NotFoundError("Bank account not found")
+        return account_id
 
     def list_accounts(self) -> list[Account]:
         """Return saved accounts in creation order."""

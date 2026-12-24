@@ -31,7 +31,7 @@ internal fun ConnectionScreen(
             Button(onClick = onCheckConnection, enabled = state.canRetry) {
                 Text("Check connection")
             }
-            TextButton(onClick = onBack) { Text("Back to bank accounts") }
+            TextButton(onClick = onBack) { Text("Back to Settings") }
         }
     }
 }

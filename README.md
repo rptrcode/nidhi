@@ -1,8 +1,84 @@
 # ನಿಧಿ (Nidhi) — Personal Finance Manager for India
 
-A clean, single-user personal finance management app built for India with **FastAPI**, **Python `venv`**, **SQLite**, and a responsive **HTML / CSS / JS** interface for both desktop and mobile.
+A single-user personal finance app for India. The current release path uses a
+Kotlin and Jetpack Compose Android client with a FastAPI and SQLite backend.
 
-## Features
+## Architecture
+
+### Deployment
+
+```mermaid
+flowchart LR
+    Phone["Android app · Kotlin / Compose"] -->|HTTPS| Edge["OCI VM · Caddy"]
+    Edge -->|Loopback 19169| Forward["Reverse SSH forward"]
+    Forward -->|Desktop loopback 9169| API["FastAPI · desktop"]
+    Phone -.->|USB forwarding during local development| API
+    API --> Finance[("SQLite · accounts and expenses")]
+    API --> Auth[("Separate SQLite · owner and sessions")]
+    Finance -->|Online snapshot| Job["Desktop backup job"]
+    Job -->|age ciphertext via rclone| Drive[("Google Drive")]
+    Job --> Status["Host backup status file"]
+    API -->|Owner-only status read| Status
+```
+
+The desktop is the source of truth. OCI terminates HTTPS and sends requests
+through a loopback-only reverse SSH forward. The encrypted Drive workflow is
+implemented for host setup and verification. The prototype in `frontend/` and
+`backend/` remains a reference for later desktop web and import work. See the
+[roadmap](docs/roadmap.md) and [remote access runbook](docs/remote-access.md).
+
+### Application boundaries
+
+```mermaid
+flowchart LR
+    Screen["Android Compose screen"] -->|User intent| VM["Feature ViewModel"]
+    VM -->|Screen state| Screen
+    VM --> Client["Feature API / shared HTTP client"]
+    Client --> Router["FastAPI feature router"]
+    Router --> Service["Feature service"]
+    Service --> Port["Repository protocol"]
+    Port --> Adapter["SQLite repository"]
+    Adapter --> DB[("Finance database")]
+```
+
+Backend features live under `app/modules/`. FastAPI dependencies wire services
+to their repositories. Features call each other through public module entry
+points. Android ViewModels coordinate requests and render the server's
+committed state through Compose.
+
+### Record an expense
+
+```mermaid
+sequenceDiagram
+    actor Owner
+    participant Android
+    participant API as FastAPI
+    participant DB as SQLite
+    Owner->>Android: Submit expense
+    Android->>API: POST /api/transactions/expenses with owner token
+    API->>API: Authenticate and validate
+    API->>DB: Debit account and insert expense in one transaction
+    DB-->>API: Commit
+    API-->>Android: Saved expense
+    Android->>API: Read updated account and ledger
+    API-->>Android: Committed balance and expense list
+```
+
+### Recover from Drive
+
+```mermaid
+flowchart LR
+    Drive[("Versioned encrypted archive")] --> Download["Download to recovery host"]
+    Key["Separately held age identity"] --> Decrypt["Decrypt locally"]
+    Download --> Decrypt
+    Decrypt --> Validate["Validate manifest, schema and SQLite integrity"]
+    Validate --> Restore["Restore into empty directory"]
+    Restore --> Fresh["Start isolated FastAPI instance with fresh owner credentials"]
+```
+
+See the [Drive backup setup and restore guide](docs/drive-backup.md).
+
+## Prototype features
 
 - **Wealth Summary (Week / Month / Quarter / Year):** Net worth, income, expenses, net savings, analytics bar chart, and wealth trend curve formatted in INR (`₹`, `en-IN` numbering).
 - **Multiple Banks:** Track multiple Indian bank accounts with combined transactions from manual entries, CSV/Excel statement imports, and SMS alerts.
@@ -54,6 +130,25 @@ The core and prototype use the same default port, so run one at a time.
 The core initializes `data/nidhi_core.db` on startup and requires SQLite 3.37 or
 newer. Set `NIDHI_DB_PATH` to another SQLite file to run with disposable data.
 
+### Local finance snapshots
+
+On the host, run the snapshot command from the checkout using the same
+`NIDHI_DB_PATH` as the API. The API can keep serving requests during the snapshot.
+Use an existing parent directory and a new archive filename.
+
+```bash
+NIDHI_DB_PATH=/path/to/finance.db .venv/bin/python -m app.modules.backups snapshot /path/to/finance.zip
+mkdir /path/to/restore
+.venv/bin/python -m app.modules.backups restore /path/to/finance.zip /path/to/restore
+```
+
+Restore produces `finance.sqlite3` in the empty directory. Set
+`NIDHI_DB_PATH` to that file, provision a fresh owner with
+`.venv/bin/python -m app.modules.auth`, and start an isolated API instance.
+Verify the restored records before using them for recovery. The local archive
+contains finance data in plaintext. Store it in a private directory. See the
+[manual recovery checks](docs/local-backup.md).
+
 Set `NIDHI_SESSION_TOKEN` to your current session token, then create and list a sample bank account.
 
 ```bash
@@ -78,7 +173,56 @@ curl -H "Authorization: Bearer $NIDHI_SESSION_TOKEN" http://127.0.0.1:9169/api/t
 Expense amounts are positive integer paise. The API returns HTTP 409 if the
 expense exceeds the account balance.
 
+### Manual bank SMS import
+
+In the Android debug build, open **Finance → Bank alerts → Paste SMS**. Paste one
+supported bank debit alert, review its amount and masked account suffix, select
+the saved bank account, and save. Try this synthetic alert against a disposable
+account with at least ₹125.50.
+
+```text
+Rs.125.50 debited from A/c XX4521 to DEMO STORE via UPI Ref 634891230122.
+```
+
+Both endpoints require owner sign-in. Send `{"message":"…"}` to
+`POST /api/transactions/expenses/sms/preview` to receive `amount_paise` and
+`account_suffix` without a write. Send the same message and the selected
+`account_id` to `POST /api/transactions/expenses/sms` to receive the committed
+expense. Repeating the same alert for the same account returns the existing
+expense. The duplicate check ignores case and repeated or surrounding whitespace in
+the paste. The server stores a fingerprint and the expense without storing the SMS.
+This initial slice supports specific masked bank debit formats, including UPI.
+Cross-source matching against manually entered expenses is future work.
+
+### Incoming bank SMS
+
+In **Overview → Settings**, turn on **Incoming bank SMS capture** and grant
+Android SMS permission. Supported new debit alerts can be captured when the
+screen is closed. The phone's private queue stores the parsed amount, last
+four digits, a recognized bank code when available, and a duplicate fingerprint.
+Open **Finance → Bank alerts** and tap a pending alert to review it. A failed save leaves the alert queued for retry.
+
+Open an alert from a supported AXIS or HDFC sender, choose an existing account,
+then tap **Remember bank SMS link**. This saves the alert's bank and suffix to
+that account and replaces its previous SMS link. On later alerts the app
+preselects the account only when exactly one saved link matches both values.
+Unknown senders and ambiguous links require explicit account selection. Always
+confirm the expense to post it.
+
+The owner-only `POST /api/accounts/{account_id}/sms-link` endpoint saves a link
+with `bank` and `suffix`. `POST /api/accounts/sms-match` accepts the same
+fields to suggest a match. The app posts
+`account_id`, `amount_paise`, and `receipt` to
+`POST /api/transactions/expenses/sms/captured`. The same message shares one
+duplicate receipt across automatic capture and manual paste. Opt-in stays on
+across restarts and sign-out. Turn it off in Settings or revoke
+the SMS permission in Android settings.
+
 ## Android shell
+
+The signed-in navigation has four destinations. **Overview** shows bank
+balances and opens Settings. **Finance** groups accounts, expenses, and
+bank alerts. **Tasks** and **Journal** are landing screens for later features.
 
 Install the [Android CLI](https://developer.android.com/tools/agents/android-cli),
 a JDK (17 or later), Android SDK Platform 36, Build Tools 35.0.0, and Platform

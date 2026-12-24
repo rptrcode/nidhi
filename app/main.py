@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from app.core.database import database_path
 from app.core.exceptions import AuthenticationError, ConflictError, NotFoundError, SignInThrottledError
-from app.modules import accounts, auth, transactions
+from app.modules import accounts, auth, backups, transactions
 
 
 @asynccontextmanager
@@ -33,6 +33,7 @@ app = FastAPI(
 protected = APIRouter(dependencies=[Depends(auth.require_owner)])
 protected.include_router(accounts.router)
 protected.include_router(transactions.router)
+protected.include_router(backups.router)
 app.include_router(protected)
 app.include_router(auth.router)
 

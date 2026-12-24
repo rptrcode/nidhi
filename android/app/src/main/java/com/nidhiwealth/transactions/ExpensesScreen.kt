@@ -44,7 +44,7 @@ internal fun ExpensesScreen(
         ) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onBack) { Text("Bank accounts") }
+                    TextButton(onClick = onBack) { Text("Back to Finance") }
                     TextButton(onClick = onRefresh, enabled = state.hasServer && !state.isBusy) {
                         Text("Refresh expenses")
                     }

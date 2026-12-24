@@ -1,7 +1,10 @@
 """Manual expense operations."""
 
+from hashlib import sha256
+
 from .interfaces import ExpenseRepository
-from .models import Expense
+from .models import BankSmsPreview, Expense
+from .sms import preview_bank_debit
 
 
 class ExpenseService:
@@ -17,3 +20,18 @@ class ExpenseService:
     def list_expenses(self) -> list[Expense]:
         """Return the saved expense ledger."""
         return self._repository.list_expenses()
+
+    def preview_sms(self, message: str) -> BankSmsPreview:
+        """Preview a pasted debit without writing to the ledger."""
+        return preview_bank_debit(" ".join(message.split()))
+
+    def record_sms(self, message: str, account_id: int) -> Expense:
+        """Reparse the reviewed message and record it idempotently."""
+        normalized = " ".join(message.split())
+        preview = preview_bank_debit(normalized)
+        receipt = sha256(normalized.casefold().encode("utf-8")).hexdigest()
+        return self.record_captured_sms(account_id, preview.amount_paise, receipt)
+
+    def record_captured_sms(self, account_id: int, amount_paise: int, receipt: str) -> Expense:
+        """Record an owner-confirmed candidate using the shared idempotency receipt."""
+        return self._repository.record_sms(account_id, amount_paise, receipt)

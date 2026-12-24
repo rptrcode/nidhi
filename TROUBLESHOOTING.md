@@ -9,6 +9,11 @@ This guide tracks resolved non-trivial issues, root causes, and fixes for NidhiW
 - **Symptoms:** `uiautomator dump` returns `null root node` even with Nidhi Wealth visible on an unlocked phone.
 - **Fallback:** Run the same smoke steps with the visible app controls and verify the screenshots and FastAPI responses. Use USB forwarding to port 9169 and a disposable SQLite database. Keep USB stay-awake enabled on the test phone. If the phone is locked, ask the owner to unlock it.
 
+## USB Debug Build Stops Reaching FastAPI After Reconnect
+
+- **Symptoms:** The Galaxy appears in ADB after reconnecting, but owner sign-in reports a connection error.
+- **Fix:** Check `adb reverse --list`, then re-create the forwarding rule for the intended disposable FastAPI instance and confirm health through USB before retrying sign-in.
+
 ## Android CLI Gradle Build Reports Empty Java Trust Anchors
 
 - **Symptoms:** The Gradle wrapper starts, then HTTPS requests fail with `the trustAnchors parameter must be non-empty`.

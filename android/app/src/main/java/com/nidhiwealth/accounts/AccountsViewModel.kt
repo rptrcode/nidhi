@@ -18,6 +18,8 @@ internal data class AccountsState(
     val accounts: List<BankAccountRow> = emptyList(),
     val name: String = "",
     val openingBalance: String = "",
+    val smsSuffix: String = "",
+    val smsSuffixError: String? = null,
     val nameError: String? = null,
     val balanceError: String? = null,
     val loadError: String? = null,
@@ -47,6 +49,10 @@ internal class AccountsViewModel(private val api: AccountsApi?) : ViewModel() {
         mutableState.update { it.copy(openingBalance = value, balanceError = null, saveMessage = null) }
     }
 
+    fun updateSmsSuffix(value: String) {
+        mutableState.update { it.copy(smsSuffix = value, smsSuffixError = null, saveMessage = null) }
+    }
+
     fun refresh() {
         val accountApi = api ?: return
         if (mutableState.value.isBusy) return
@@ -63,21 +69,26 @@ internal class AccountsViewModel(private val api: AccountsApi?) : ViewModel() {
         val nameError = if (name.length !in 1..120) "Enter a name of 1–120 characters." else null
         val paise = if (form.openingBalance.isBlank()) 0L else parseRupees(form.openingBalance)
         val balanceError = if (paise == null) "Enter a nonnegative amount with up to two decimal places." else null
-        if (nameError != null || paise == null) {
-            mutableState.update { it.copy(nameError = nameError, balanceError = balanceError) }
+        val suffix = form.smsSuffix.trim().takeIf { it.isNotEmpty() }
+        val smsSuffixError = if (suffix != null && !Regex("[0-9]{4}").matches(suffix)) "Enter four digits." else null
+        if (nameError != null || paise == null || smsSuffixError != null) {
+            mutableState.update {
+                it.copy(nameError = nameError, balanceError = balanceError, smsSuffixError = smsSuffixError)
+            }
             return
         }
 
         mutableState.update { it.copy(isSaving = true, saveMessage = null) }
         viewModelScope.launch {
             try {
-                val saved = accountApi.create(name, paise).toRow()
+                val saved = accountApi.create(name, paise, suffix).toRow()
                 mutableState.update {
                     it.copy(
                         accounts = (it.accounts.filterNot { row -> row.id == saved.id } + saved)
                             .sortedBy { row -> row.id },
                         name = "",
                         openingBalance = "",
+                        smsSuffix = "",
                         saveMessage = "Bank account saved.",
                         loadError = null,
                     )

@@ -1,6 +1,10 @@
 package com.nidhiwealth
 
+import android.Manifest
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,6 +18,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -30,10 +35,31 @@ import com.nidhiwealth.connection.ConnectionScreen
 import com.nidhiwealth.connection.ConnectionViewModel
 import com.nidhiwealth.connection.HealthApi
 import com.nidhiwealth.core.network.ApiClient
+import com.nidhiwealth.navigation.FinanceScreen
+import com.nidhiwealth.navigation.JournalScreen
+import com.nidhiwealth.navigation.OverviewScreen
+import com.nidhiwealth.navigation.OwnerDestination
+import com.nidhiwealth.navigation.OwnerNavigation
+import com.nidhiwealth.navigation.SettingsScreen
+import com.nidhiwealth.navigation.TasksScreen
+import com.nidhiwealth.sms.BankSmsApi
+import com.nidhiwealth.sms.BankSmsInbox
+import com.nidhiwealth.sms.BankSmsScreen
+import com.nidhiwealth.sms.BankSmsViewModel
 import com.nidhiwealth.transactions.ExpensesScreen
 import com.nidhiwealth.transactions.ExpensesViewModel
 
-private enum class Screen { Accounts, Expenses, Connection }
+private enum class Screen(val destination: OwnerDestination) {
+    Overview(OwnerDestination.Overview),
+    Settings(OwnerDestination.Overview),
+    Connection(OwnerDestination.Overview),
+    Finance(OwnerDestination.Finance),
+    Accounts(OwnerDestination.Finance),
+    Expenses(OwnerDestination.Finance),
+    BankSms(OwnerDestination.Finance),
+    Tasks(OwnerDestination.Tasks),
+    Journal(OwnerDestination.Journal),
+}
 
 /** Composes the Android shell and wires its dependencies. */
 class MainActivity : ComponentActivity() {
@@ -76,21 +102,92 @@ class MainActivity : ComponentActivity() {
         val connectionViewModel = ViewModelProvider(scope, viewModelFactory {
             initializer { ConnectionViewModel(client?.let(::HealthApi)) }
         })[ConnectionViewModel::class.java]
-        var screen by remember { mutableStateOf(Screen.Accounts) }
-        val showAccounts = {
-            screen = Screen.Accounts
-            accountsViewModel.refresh()
+        val bankSmsViewModel = client?.let {
+            ViewModelProvider(scope, viewModelFactory {
+                initializer { BankSmsViewModel(BankSmsApi(it), AccountsApi(it), BankSmsInbox(applicationContext)) }
+            })[BankSmsViewModel::class.java]
+        }
+        var screen by rememberSaveable { mutableStateOf(Screen.Overview) }
+        val accounts by accountsViewModel.state.collectAsStateWithLifecycle()
+        val capture = bankSmsViewModel?.capture?.collectAsStateWithLifecycle()?.value
+        val showOverview = { screen = Screen.Overview }
+        val showFinance = { screen = Screen.Finance }
+        val showSettings = { screen = Screen.Settings }
+        val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            bankSmsViewModel?.setCaptureEnabled(it, permissionDenied = !it)
+        }
+        LifecycleResumeEffect(bankSmsViewModel) {
+            bankSmsViewModel?.refreshInbox()
+            onPauseOrDispose {}
         }
         LaunchedEffect(screen) {
-            if (screen == Screen.Expenses) expensesViewModel.refresh()
-        }
-        BackHandler(enabled = screen != Screen.Accounts, onBack = showAccounts)
-
-        MaterialTheme {
             when (screen) {
+                Screen.Overview, Screen.Accounts -> accountsViewModel.refresh()
+                Screen.Expenses -> expensesViewModel.refresh()
+                Screen.Finance, Screen.BankSms, Screen.Settings -> bankSmsViewModel?.refreshInbox()
+                else -> Unit
+            }
+        }
+        BackHandler(enabled = screen != Screen.Overview) {
+            when (screen) {
+                Screen.Accounts, Screen.Expenses, Screen.BankSms -> showFinance()
+                Screen.Connection -> showSettings()
+                else -> showOverview()
+            }
+        }
+
+        OwnerNavigation(
+            selected = screen.destination,
+            onDestination = { destination ->
+                screen = when (destination) {
+                    OwnerDestination.Overview -> Screen.Overview
+                    OwnerDestination.Finance -> Screen.Finance
+                    OwnerDestination.Tasks -> Screen.Tasks
+                    OwnerDestination.Journal -> Screen.Journal
+                }
+            },
+        ) {
+            when (screen) {
+                Screen.Overview -> OverviewScreen(accounts, showFinance, showSettings)
+                Screen.Finance -> FinanceScreen(
+                    pendingAlerts = capture?.pendingLabel.orEmpty(),
+                    onAccounts = { screen = Screen.Accounts },
+                    onExpenses = { screen = Screen.Expenses },
+                    onBankAlerts = if (bankSmsViewModel != null) ({ screen = Screen.BankSms }) else null,
+                )
+                Screen.Tasks -> TasksScreen()
+                Screen.Journal -> JournalScreen()
+                Screen.Settings -> SettingsScreen(
+                    capture = capture,
+                    onToggleCapture = {
+                        if (capture?.enabled == true) bankSmsViewModel?.setCaptureEnabled(false)
+                        else smsPermission.launch(Manifest.permission.RECEIVE_SMS)
+                    },
+                    onConnection = { screen = Screen.Connection },
+                    onSignOut = onSignOut,
+                    onBack = showOverview,
+                )
                 Screen.Connection -> {
                     val state by connectionViewModel.state.collectAsStateWithLifecycle()
-                    ConnectionScreen(state, connectionViewModel::checkConnection, showAccounts)
+                    ConnectionScreen(state, connectionViewModel::checkConnection, showSettings)
+                }
+                Screen.BankSms -> {
+                    val viewModel = checkNotNull(bankSmsViewModel)
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    val smsCapture by viewModel.capture.collectAsStateWithLifecycle()
+                    BankSmsScreen(
+                        state = state,
+                        capture = smsCapture,
+                        onRefreshInbox = viewModel::refreshInbox,
+                        onReviewCaptured = viewModel::reviewCaptured,
+                        onDiscardCaptured = viewModel::discardCaptured,
+                        onRememberAccount = viewModel::rememberAccount,
+                        onMessage = viewModel::updateMessage,
+                        onPreview = viewModel::preview,
+                        onAccount = viewModel::selectAccount,
+                        onSave = viewModel::save,
+                        onBack = showFinance,
+                    )
                 }
                 Screen.Expenses -> {
                     val state by expensesViewModel.state.collectAsStateWithLifecycle()
@@ -101,20 +198,18 @@ class MainActivity : ComponentActivity() {
                         onAmount = expensesViewModel::updateAmount,
                         onSave = expensesViewModel::save,
                         onRefresh = expensesViewModel::refresh,
-                        onBack = showAccounts,
+                        onBack = showFinance,
                     )
                 }
                 Screen.Accounts -> {
-                    val state by accountsViewModel.state.collectAsStateWithLifecycle()
                     AccountsScreen(
-                        state = state,
+                        state = accounts,
                         onNameChanged = accountsViewModel::updateName,
                         onBalanceChanged = accountsViewModel::updateOpeningBalance,
+                        onSmsSuffixChanged = accountsViewModel::updateSmsSuffix,
                         onSave = accountsViewModel::save,
                         onRefresh = accountsViewModel::refresh,
-                        onConnectionStatus = { screen = Screen.Connection },
-                        onExpenses = { screen = Screen.Expenses },
-                        onSignOut = onSignOut,
+                        onBack = showFinance,
                     )
                 }
             }

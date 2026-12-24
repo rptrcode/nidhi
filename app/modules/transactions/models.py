@@ -12,3 +12,11 @@ class Expense:
     description: str
     amount_paise: int
     recorded_at: str
+
+
+@dataclass(frozen=True)
+class BankSmsPreview:
+    """Fields the owner reviews before recording a bank debit."""
+
+    amount_paise: int
+    account_suffix: str

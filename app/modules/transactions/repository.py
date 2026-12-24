@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from app.core.database import connect
+from app.core.exceptions import ConflictError
 
 from .interfaces import AccountDebits
 from .models import Expense
@@ -23,6 +24,18 @@ def initialize_schema(path: Path) -> None:
             ) STRICT
         """)
 
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS expense_sms_receipts (
+                receipt TEXT PRIMARY KEY NOT NULL,
+                expense_id INTEGER NOT NULL UNIQUE REFERENCES expenses(id)
+            ) STRICT
+        """)
+
+
+def legacy_sms_schema(schema: list[tuple]) -> list[tuple]:
+    """Return the pre-SMS schema accepted for restoring older snapshots."""
+    return [entry for entry in schema if entry[2] != "expense_sms_receipts"]
+
 
 class SQLiteExpenseRepository:
     """Use one SQLite transaction for the debit and its ledger entry."""
@@ -36,16 +49,47 @@ class SQLiteExpenseRepository:
     def record(self, account_id: int, description: str, amount_paise: int) -> Expense:
         """Debit the account and save the expense atomically."""
         with connect(self._path) as connection:
-            # Debit first so the balance check and ledger insert share SQLite's write lock.
-            self._bind_account_debits(connection).debit(account_id, amount_paise)
-            row = connection.execute(
+            return self._insert(connection, account_id, description, amount_paise)
+
+    def record_sms(self, account_id: int, amount_paise: int, receipt: str) -> Expense:
+        """Save a receipt, ledger entry, and debit together."""
+        with connect(self._path) as connection:
+            # Lock before checking the receipt so concurrent retries cannot both debit.
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
                 """
-                INSERT INTO expenses (account_id, description, amount_paise)
-                VALUES (?, ?, ?)
-                RETURNING id, account_id, description, amount_paise, recorded_at
+                SELECT expenses.* FROM expense_sms_receipts
+                JOIN expenses ON expenses.id = expense_sms_receipts.expense_id
+                WHERE receipt = ?
                 """,
-                (account_id, description, amount_paise),
+                (receipt,),
             ).fetchone()
+            if existing is not None:
+                if existing["account_id"] != account_id:
+                    raise ConflictError("This alert is already recorded against another account.")
+                if existing["amount_paise"] != amount_paise:
+                    raise ConflictError("This alert was already recorded with another amount.")
+                return Expense(**dict(existing))
+
+            expense = self._insert(connection, account_id, "Bank SMS debit", amount_paise)
+            connection.execute(
+                "INSERT INTO expense_sms_receipts (receipt, expense_id) VALUES (?, ?)",
+                (receipt, expense.id),
+            )
+            return expense
+
+    def _insert(
+        self, connection: sqlite3.Connection, account_id: int, description: str, amount_paise: int
+    ) -> Expense:
+        self._bind_account_debits(connection).debit(account_id, amount_paise)
+        row = connection.execute(
+            """
+            INSERT INTO expenses (account_id, description, amount_paise)
+            VALUES (?, ?, ?)
+            RETURNING id, account_id, description, amount_paise, recorded_at
+            """,
+            (account_id, description, amount_paise),
+        ).fetchone()
         return Expense(**dict(row))
 
     def list_expenses(self) -> list[Expense]:

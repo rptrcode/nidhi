@@ -31,11 +31,10 @@ internal fun AccountsScreen(
     state: AccountsState,
     onNameChanged: (String) -> Unit,
     onBalanceChanged: (String) -> Unit,
+    onSmsSuffixChanged: (String) -> Unit,
     onSave: () -> Unit,
     onRefresh: () -> Unit,
-    onConnectionStatus: () -> Unit,
-    onExpenses: () -> Unit,
-    onSignOut: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -54,7 +53,7 @@ internal fun AccountsScreen(
                         Text("Refresh")
                     }
                 }
-                TextButton(onClick = onExpenses) { Text("Expenses") }
+                TextButton(onClick = onBack) { Text("Back to Finance") }
                 if (!state.hasServer) Text("Server URL is not configured.")
                 if (state.isLoading) Text("Loading bank accounts…")
                 state.loadError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -96,6 +95,17 @@ internal fun AccountsScreen(
                         supportingText = state.balanceError?.let { message -> { Text(message) } },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    OutlinedTextField(
+                        value = state.smsSuffix,
+                        onValueChange = onSmsSuffixChanged,
+                        label = { Text("SMS account last 4 digits (optional)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        enabled = !state.isSaving,
+                        isError = state.smsSuffixError != null,
+                        supportingText = state.smsSuffixError?.let { message -> { Text(message) } },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Button(
                         onClick = {
                             focusManager.clearFocus()
@@ -106,12 +116,6 @@ internal fun AccountsScreen(
                         Text(if (state.isSaving) "Saving…" else "Save bank account")
                     }
                     state.saveMessage?.let { Text(it) }
-                }
-            }
-            item {
-                Row {
-                    TextButton(onClick = onConnectionStatus) { Text("Connection status") }
-                    TextButton(onClick = onSignOut) { Text("Sign out") }
                 }
             }
         }

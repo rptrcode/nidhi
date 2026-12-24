@@ -9,6 +9,10 @@ class ConflictError(Exception):
     """The operation conflicts with existing record state."""
 
 
+class BackupError(Exception):
+    """A local finance snapshot could not be created or restored."""
+
+
 class AuthenticationError(Exception):
     """The provided credentials or session are invalid."""
 
