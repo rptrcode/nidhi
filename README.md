@@ -203,20 +203,26 @@ four digits, a recognized bank code when available, and a duplicate fingerprint.
 Open **Finance → Bank alerts** and tap a pending alert to review it. A failed save leaves the alert queued for retry.
 
 Open an alert from a supported AXIS or HDFC sender, choose an existing account,
-then tap **Remember bank SMS link**. This saves the alert's bank and suffix to
-that account and replaces its previous SMS link. On later alerts the app
-preselects the account only when exactly one saved link matches both values.
-Unknown senders and ambiguous links require explicit account selection. Always
-confirm the expense to post it.
+then tap **Remember bank SMS link**. This replaces the account's previous SMS
+link. New alerts can post automatically when exactly one confirmed link matches
+the sender bank and account suffix. Unknown and ambiguous alerts stay in
+**Finance → Bank alerts** for explicit review.
 
-The owner-only `POST /api/accounts/{account_id}/sms-link` endpoint saves a link
-with `bank` and `suffix`. `POST /api/accounts/sms-match` accepts the same
-fields to suggest a match. The app posts
-`account_id`, `amount_paise`, and `receipt` to
-`POST /api/transactions/expenses/sms/captured`. The same message shares one
-duplicate receipt across automatic capture and manual paste. Opt-in stays on
-across restarts and sign-out. Turn it off in Settings or revoke
-the SMS permission in Android settings.
+Android tries to post queued alerts while the owner is signed in, including
+when the app is in the background and its process is still running. If the
+process stops, the queue survives and posting resumes at the next sign-in.
+Connection failures retry with backoff. Unmatched alerts and rejected postings
+remain available for review. Turn capture off in Settings or revoke Android SMS
+permission to pause unattended posting.
+
+The owner-only `POST /api/accounts/{account_id}/sms-link` saves the confirmed
+`bank` and `suffix`. For new alerts, the Android app submits those fields along
+with `amount_paise` and `receipt` to
+`POST /api/transactions/expenses/sms/captured/auto`. FastAPI returns
+`{"expense": null}` when no unique confirmed link exists. A successful post
+returns the committed expense. Manual review uses
+`POST /api/transactions/expenses/sms/captured` with the selected `account_id`.
+Unattended posting, manual review, and paste share the same duplicate receipt.
 
 ## Android shell
 

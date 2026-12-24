@@ -5,8 +5,14 @@ from fastapi import APIRouter, status
 from .dependencies import ExpenseServiceDep
 from .models import BankSmsPreview, Expense
 from .schemas import (
-    BankSmsCommit, BankSmsInput, BankSmsPreviewResponse, CapturedBankSmsCommit,
-    ExpenseCreate, ExpenseResponse,
+    BankSmsCommit,
+    BankSmsInput,
+    BankSmsPreviewResponse,
+    CapturedBankSmsAutoPost,
+    CapturedBankSmsAutoResult,
+    CapturedBankSmsCommit,
+    ExpenseCreate,
+    ExpenseResponse,
 )
 
 router = APIRouter(prefix="/api/transactions/expenses", tags=["transactions"])
@@ -40,3 +46,13 @@ def record_sms(payload: BankSmsCommit, service: ExpenseServiceDep) -> Expense:
 def record_captured_sms(payload: CapturedBankSmsCommit, service: ExpenseServiceDep) -> Expense:
     """Confirm an incoming bank debit against the chosen account."""
     return service.record_captured_sms(payload.account_id, payload.amount_paise, payload.receipt)
+
+@router.post("/sms/captured/auto", response_model=CapturedBankSmsAutoResult)
+def auto_record_captured_sms(
+    payload: CapturedBankSmsAutoPost, service: ExpenseServiceDep
+) -> CapturedBankSmsAutoResult:
+    """Attempt to post a captured debit using an owner-confirmed link."""
+    expense = service.auto_record_sms(payload.suffix, payload.bank, payload.amount_paise, payload.receipt)
+    return CapturedBankSmsAutoResult(
+        expense=ExpenseResponse.model_validate(expense) if expense is not None else None
+    )

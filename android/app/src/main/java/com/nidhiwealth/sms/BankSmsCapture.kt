@@ -9,6 +9,7 @@ internal data class CapturedBankSms(
     val amountPaise: Long,
     val suffix: String,
     val bank: String?,
+    val autoPending: Boolean = false,
 )
 
 private const val amount =

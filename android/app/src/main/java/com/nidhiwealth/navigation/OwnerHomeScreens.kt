@@ -97,7 +97,9 @@ internal fun SettingsScreen(
             capture?.let {
                 ListItem(
                     headlineContent = { Text("Incoming bank SMS capture") },
-                    supportingContent = { Text("Queue supported debit alerts on this device for review.") },
+                    supportingContent = {
+                        Text("Post alerts with a unique confirmed link and queue other alerts for review.")
+                    },
                     trailingContent = {
                         Switch(
                             checked = it.enabled,

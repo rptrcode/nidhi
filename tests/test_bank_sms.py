@@ -148,3 +148,54 @@ def test_recognized_sender_disambiguates_saved_suffix(
         response = reopened.post(match_url, json={"bank": "HDFC", "suffix": "4521"})
         response.raise_for_status()
         assert response.json() == {"account_id": hdfc}
+
+
+def test_unattended_sms_requires_unique_confirmed_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "auto-sms.db"
+    monkeypatch.setenv("NIDHI_DB_PATH", str(database))
+    password = "isolated unattended sms password"
+    configure_auth(database).provision(password)
+    url = f"{EXPENSES}/sms/captured/auto"
+    payload = {"suffix": "4521", "bank": "AXIS", "receipt": "a" * 64, "amount_paise": 12_550}
+    with TestClient(app) as client:
+        assert client.post(url, json=payload).status_code == 401
+        signed_in = client.post("/api/auth/sign-in", json={"password": password})
+        signed_in.raise_for_status()
+        client.headers["Authorization"] = f"Bearer {signed_in.json()['access_token']}"
+        first, second = [
+            client.post("/api/accounts", json={
+                "name": name, "opening_balance_paise": 100_000, "sms_suffix": "4521",
+            }).json()
+            for name in ("First", "Second")
+        ]
+
+        def link(account: dict, bank: str) -> None:
+            client.post(f"/api/accounts/{account['id']}/sms-link", json={
+                "suffix": "4521", "bank": bank,
+            }).raise_for_status()
+
+        assert client.post(url, json=payload).json() == {"expense": None}
+        link(first, "AXIS")
+        assert client.post(url, json={**payload, "bank": None}).json() == {"expense": None}
+        link(second, "AXIS")
+        assert client.post(url, json=payload).json() == {"expense": None}
+        assert client.get(EXPENSES).json() == []
+        assert client.get("/api/accounts").json() == [first, second]
+
+        link(second, "HDFC")
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            requests = [executor.submit(client.post, url, json=payload) for _ in range(2)]
+        saved, replay = [request.result().json()["expense"] for request in requests]
+        assert saved == replay
+        assert saved["account_id"] == first["id"]
+        assert saved["amount_paise"] == 12_550
+
+    with TestClient(app, headers=client.headers) as restarted:
+        assert restarted.post(url, json=payload).json() == {"expense": saved}
+        assert restarted.post(url, json={**payload, "bank": "HDFC"}).status_code == 409
+        assert restarted.get(EXPENSES).json() == [saved]
+        assert restarted.get("/api/accounts").json() == [
+            {**first, "balance_paise": 87_450}, second,
+        ]

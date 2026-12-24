@@ -4,6 +4,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.modules.accounts import SmsBank, SmsSuffix
+
 
 class ExpenseCreate(BaseModel):
     """Record a positive amount in integer paise against a bank account."""
@@ -50,11 +52,29 @@ class BankSmsPreviewResponse(BaseModel):
     account_suffix: str
 
 
-class CapturedBankSmsCommit(BaseModel):
-    """Confirm a structured bank debit captured on the device."""
+class CapturedBankSmsInput(BaseModel):
+    """Structured bank debit captured on the device."""
 
     model_config = ConfigDict(extra="forbid")
 
-    account_id: Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]
     amount_paise: Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]
     receipt: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+
+
+class CapturedBankSmsCommit(CapturedBankSmsInput):
+    """Confirm a captured debit against an explicitly selected account."""
+
+    account_id: Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]
+
+
+class CapturedBankSmsAutoPost(CapturedBankSmsInput):
+    """Submit a captured debit for confirmed-link matching."""
+
+    suffix: SmsSuffix
+    bank: SmsBank | None = None
+
+
+class CapturedBankSmsAutoResult(BaseModel):
+    """Return the committed expense, or null when the alert needs review."""
+
+    expense: ExpenseResponse | None

@@ -98,6 +98,7 @@ internal fun BankSmsScreen(
                 item {
                     Button(onClick = onSave, enabled = state.canSave) { Text("Save expense") }
                     if (state.canLink) {
+                        Text("New alerts matching this link can post automatically.")
                         TextButton(onClick = onRememberAccount) { Text("Remember bank SMS link") }
                     }
                     state.captured?.let { candidate ->

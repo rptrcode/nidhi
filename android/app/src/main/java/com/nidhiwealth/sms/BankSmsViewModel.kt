@@ -1,5 +1,6 @@
 package com.nidhiwealth.sms
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nidhiwealth.accounts.AccountsApi
@@ -7,6 +8,8 @@ import com.nidhiwealth.accounts.BankAccount
 import com.nidhiwealth.core.formatRupees
 import com.nidhiwealth.core.network.ApiHttpException
 import java.io.IOException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -53,6 +56,54 @@ internal class BankSmsViewModel(
     private val mutableCapture = MutableStateFlow(BankSmsCaptureState())
     val capture = mutableCapture.asStateFlow()
 
+    private val mutableAutoPosts = MutableStateFlow(0)
+    val autoPosts = mutableAutoPosts.asStateFlow()
+    private var autoPosting: Job? = null
+
+    init {
+        viewModelScope.launch {
+            inbox.changes().collect {
+                refreshInbox()
+                if (autoPosting?.isActive != true && inbox.enabled) {
+                    autoPosting = viewModelScope.launch { postPendingAlerts() }
+                }
+            }
+        }
+    }
+
+    private suspend fun postPendingAlerts() {
+        var retryDelay = 5_000L
+        while (inbox.enabled) {
+            val candidate = inbox.pending().firstOrNull { it.autoPending } ?: return
+            try {
+                if (api.autoPost(candidate)) {
+                    inbox.remove(candidate.receipt)
+                    mutableState.update { draft ->
+                        if (draft.captured?.receipt == candidate.receipt && !draft.busy) BankSmsState()
+                        else draft
+                    }
+                    mutableAutoPosts.update { it + 1 }
+                } else {
+                    inbox.leaveForReview(candidate.receipt)
+                }
+                retryDelay = 5_000L
+            } catch (error: ApiHttpException) {
+                if (error.statusCode == 401) return
+                if (error.statusCode in listOf(404, 409, 422)) {
+                    Log.w("BankSms", "Automatic posting needs review (HTTP ${error.statusCode})")
+                    inbox.leaveForReview(candidate.receipt)
+                    continue
+                }
+                delay(retryDelay)
+                retryDelay = (retryDelay * 2).coerceAtMost(60_000L)
+            } catch (error: IOException) {
+                Log.d("BankSms", "Automatic posting will retry after a connection failure")
+                delay(retryDelay)
+                retryDelay = (retryDelay * 2).coerceAtMost(60_000L)
+            }
+        }
+    }
+
     fun refreshInbox() {
         mutableCapture.update { current ->
             current.copy(
@@ -70,6 +121,7 @@ internal class BankSmsViewModel(
 
     fun reviewCaptured(candidate: CapturedBankSms) {
         if (state.value.busy) return
+        inbox.leaveForReview(candidate.receipt)
         submit("Could not review the captured alert.") {
             val accounts = accountsApi.list()
             val match = candidate.bank?.let { accountsApi.uniqueSmsMatch(candidate.suffix, it) }

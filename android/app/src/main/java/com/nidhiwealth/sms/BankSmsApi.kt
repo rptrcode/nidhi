@@ -20,6 +20,17 @@ internal class BankSmsApi(private val client: ApiClient) {
             JSONObject().put("message", message).put("account_id", accountId),
         ).getLong("amount_paise")
 
+    suspend fun autoPost(candidate: CapturedBankSms): Boolean {
+        val result = client.postJson(
+            "/api/transactions/expenses/sms/captured/auto",
+            JSONObject().put("suffix", candidate.suffix)
+                .put("bank", candidate.bank)
+                .put("amount_paise", candidate.amountPaise)
+                .put("receipt", candidate.receipt),
+        )
+        return !result.isNull("expense")
+    }
+
     suspend fun saveCaptured(candidate: CapturedBankSms, accountId: Long): Long =
         client.postJson(
             "/api/transactions/expenses/sms/captured",

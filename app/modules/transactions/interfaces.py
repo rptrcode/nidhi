@@ -12,6 +12,10 @@ class ExpenseRepository(Protocol):
 
     def record_sms(self, account_id: int, amount_paise: int, receipt: str) -> Expense: ...
 
+    def auto_record_sms(
+        self, suffix: str, bank: str, amount_paise: int, receipt: str
+    ) -> Expense | None: ...
+
     def list_expenses(self) -> list[Expense]: ...
 
 

@@ -41,10 +41,14 @@ class SQLiteExpenseRepository:
     """Use one SQLite transaction for the debit and its ledger entry."""
 
     def __init__(
-        self, path: Path, bind_account_debits: Callable[[sqlite3.Connection], AccountDebits]
+        self,
+        path: Path,
+        bind_account_debits: Callable[[sqlite3.Connection], AccountDebits],
+        confirmed_sms_match: Callable[[sqlite3.Connection, str, str], int | None],
     ) -> None:
         self._path = path
         self._bind_account_debits = bind_account_debits
+        self._confirmed_sms_match = confirmed_sms_match
 
     def record(self, account_id: int, description: str, amount_paise: int) -> Expense:
         """Debit the account and save the expense atomically."""
@@ -56,27 +60,43 @@ class SQLiteExpenseRepository:
         with connect(self._path) as connection:
             # Lock before checking the receipt so concurrent retries cannot both debit.
             connection.execute("BEGIN IMMEDIATE")
-            existing = connection.execute(
-                """
-                SELECT expenses.* FROM expense_sms_receipts
-                JOIN expenses ON expenses.id = expense_sms_receipts.expense_id
-                WHERE receipt = ?
-                """,
-                (receipt,),
-            ).fetchone()
-            if existing is not None:
-                if existing["account_id"] != account_id:
-                    raise ConflictError("This alert is already recorded against another account.")
-                if existing["amount_paise"] != amount_paise:
-                    raise ConflictError("This alert was already recorded with another amount.")
-                return Expense(**dict(existing))
+            return self._record_sms(connection, account_id, amount_paise, receipt)
 
-            expense = self._insert(connection, account_id, "Bank SMS debit", amount_paise)
-            connection.execute(
-                "INSERT INTO expense_sms_receipts (receipt, expense_id) VALUES (?, ?)",
-                (receipt, expense.id),
-            )
-            return expense
+    def auto_record_sms(
+        self, suffix: str, bank: str, amount_paise: int, receipt: str
+    ) -> Expense | None:
+        """Resolve the current link and post under the same write lock."""
+        with connect(self._path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            account_id = self._confirmed_sms_match(connection, suffix, bank)
+            if account_id is None:
+                return None
+            return self._record_sms(connection, account_id, amount_paise, receipt)
+
+    def _record_sms(
+        self, connection: sqlite3.Connection, account_id: int, amount_paise: int, receipt: str
+    ) -> Expense:
+        existing = connection.execute(
+            """
+            SELECT expenses.* FROM expense_sms_receipts
+            JOIN expenses ON expenses.id = expense_sms_receipts.expense_id
+            WHERE receipt = ?
+            """,
+            (receipt,),
+        ).fetchone()
+        if existing is not None:
+            if existing["account_id"] != account_id:
+                raise ConflictError("This alert is already recorded against another account.")
+            if existing["amount_paise"] != amount_paise:
+                raise ConflictError("This alert was already recorded with another amount.")
+            return Expense(**dict(existing))
+
+        expense = self._insert(connection, account_id, "Bank SMS debit", amount_paise)
+        connection.execute(
+            "INSERT INTO expense_sms_receipts (receipt, expense_id) VALUES (?, ?)",
+            (receipt, expense.id),
+        )
+        return expense
 
     def _insert(
         self, connection: sqlite3.Connection, account_id: int, description: str, amount_paise: int

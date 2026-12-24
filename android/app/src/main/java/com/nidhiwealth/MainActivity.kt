@@ -120,6 +120,17 @@ class MainActivity : ComponentActivity() {
             bankSmsViewModel?.refreshInbox()
             onPauseOrDispose {}
         }
+        LaunchedEffect(bankSmsViewModel, screen) {
+            bankSmsViewModel?.autoPosts?.collect { posted ->
+                if (posted > 0) {
+                    when (screen) {
+                        Screen.Overview, Screen.Accounts -> accountsViewModel.refresh()
+                        Screen.Expenses -> expensesViewModel.refresh()
+                        else -> Unit
+                    }
+                }
+            }
+        }
         LaunchedEffect(screen) {
             when (screen) {
                 Screen.Overview, Screen.Accounts -> accountsViewModel.refresh()

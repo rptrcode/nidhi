@@ -72,21 +72,7 @@ class SQLiteAccountRepository:
     def sms_matches(self, suffix: str, bank: str | None) -> list[int]:
         """Find up to two matches to distinguish unique and ambiguous links."""
         with connect(self._path) as connection:
-            if bank is None:
-                rows = connection.execute(
-                    "SELECT account_id FROM account_sms_suffixes WHERE suffix = ? LIMIT 2",
-                    (suffix,),
-                ).fetchall()
-            else:
-                rows = connection.execute(
-                    """
-                    SELECT s.account_id FROM account_sms_suffixes AS s
-                    JOIN account_sms_banks AS b ON b.account_id = s.account_id
-                    WHERE s.suffix = ? AND b.bank = ? LIMIT 2
-                    """,
-                    (suffix, bank),
-                ).fetchall()
-        return [row["account_id"] for row in rows]
+            return _sms_matches(connection, suffix, bank)
 
     def link_sms(self, account_id: int, suffix: str, bank: str) -> bool:
         """Update the confirmed suffix and bank together."""
@@ -143,3 +129,27 @@ class SQLiteAccountBalances:
         return self._connection.execute(
             "SELECT 1 FROM accounts WHERE id = ?", (account_id,)
         ).fetchone() is not None
+
+
+def _sms_matches(connection: sqlite3.Connection, suffix: str, bank: str | None) -> list[int]:
+    if bank is None:
+        rows = connection.execute(
+            "SELECT account_id FROM account_sms_suffixes WHERE suffix = ? LIMIT 2",
+            (suffix,),
+        ).fetchall()
+    else:
+        rows = connection.execute(
+            """
+            SELECT s.account_id FROM account_sms_suffixes AS s
+            JOIN account_sms_banks AS b ON b.account_id = s.account_id
+            WHERE s.suffix = ? AND b.bank = ? LIMIT 2
+            """,
+            (suffix, bank),
+        ).fetchall()
+    return [row["account_id"] for row in rows]
+
+
+def confirmed_sms_match(connection: sqlite3.Connection, suffix: str, bank: str) -> int | None:
+    """Resolve a confirmed link inside the caller’s write transaction."""
+    matches = _sms_matches(connection, suffix, bank)
+    return matches[0] if len(matches) == 1 else None

@@ -35,3 +35,11 @@ class ExpenseService:
     def record_captured_sms(self, account_id: int, amount_paise: int, receipt: str) -> Expense:
         """Record an owner-confirmed candidate using the shared idempotency receipt."""
         return self._repository.record_sms(account_id, amount_paise, receipt)
+
+    def auto_record_sms(
+        self, suffix: str, bank: str | None, amount_paise: int, receipt: str
+    ) -> Expense | None:
+        """Post only through a unique, owner-confirmed sender link."""
+        if bank is None:
+            return None
+        return self._repository.auto_record_sms(suffix, bank, amount_paise, receipt)
