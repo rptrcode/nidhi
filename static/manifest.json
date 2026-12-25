@@ -1,0 +1,17 @@
+{
+  "name": "ನಿಧಿ (Nidhi Wealth)",
+  "short_name": "Nidhi Wealth",
+  "description": "Single-user personal finance and bill-obligation manager for India.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F6FB",
+  "theme_color": "#4B5EC0",
+  "icons": [
+    {
+      "src": "/static/icons/nidhi-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

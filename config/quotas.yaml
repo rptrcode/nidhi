@@ -1,0 +1,23 @@
+# Default monthly spending quotas for Nidhi Wealth.
+# Override privately by setting NIDHI_CONFIG_DIR to a host-local directory
+# containing your own quotas.yaml file.
+# Set limit_paise to 0 to leave a quota unset until configured in the app.
+
+quotas:
+  - scope: overall
+    label: Overall Monthly
+    limit_paise: 0
+    warn_pct: 80
+    alert_pct: 100
+
+  - scope: bank
+    label: Bank Accounts
+    limit_paise: 0
+    warn_pct: 80
+    alert_pct: 100
+
+  - scope: credit_card
+    label: Credit Cards
+    limit_paise: 0
+    warn_pct: 80
+    alert_pct: 100

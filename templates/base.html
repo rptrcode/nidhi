@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#4B5EC0" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>ನಿಧಿ · Nidhi Wealth</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/static/icons/nidhi-icon.svg" />
+  <link rel="stylesheet" href="/static/css/base.css" />
+  <link rel="stylesheet" href="/static/css/components.css" />
+</head>
+<body>
+  <div id="auth-root" class="auth-shell" hidden></div>
+
+  <div id="app-shell" class="app-shell" hidden>
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand-lockup">
+        <img src="/static/icons/nidhi-icon.svg" alt="" class="brand-logo" width="38" height="38" />
+        <div>
+          <div class="brand-title">ನಿಧಿ · Nidhi</div>
+          <div class="brand-subtitle">Personal Finance</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="desktop-nav">
+        <button type="button" class="nav-item" data-route="overview">
+          <span class="nav-dot" aria-hidden="true"></span>
+          <span>Overview</span>
+        </button>
+        <button type="button" class="nav-item" data-route="accounts">
+          <span class="nav-dot" aria-hidden="true"></span>
+          <span>Accounts</span>
+        </button>
+        <button type="button" class="nav-item" data-route="transactions">
+          <span class="nav-dot" aria-hidden="true"></span>
+          <span>Ledger</span>
+        </button>
+        <button type="button" class="nav-item" data-route="reminders">
+          <span class="nav-dot" aria-hidden="true"></span>
+          <span>Reminders</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="connection-pill" id="connection-status" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span class="status-text">Checking server…</span>
+        </div>
+        <div class="sidebar-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="theme-toggle-btn" aria-label="Toggle color theme">
+            Dark mode
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" id="sign-out-btn">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="page-title" id="page-title">Overview</h1>
+          <p class="page-subtitle" id="page-subtitle">Server-confirmed INR balances and cashflow</p>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="refresh-btn">Refresh</button>
+          <button type="button" class="btn btn-primary btn-sm" id="quick-expense-btn">+ Expense</button>
+        </div>
+      </header>
+
+      <div id="global-banner" class="banner" role="alert" hidden></div>
+
+      <main class="content-area" id="main-content" tabindex="-1">
+        <section id="view-overview" class="view-section" hidden></section>
+        <section id="view-accounts" class="view-section" hidden></section>
+        <section id="view-transactions" class="view-section" hidden></section>
+        <section id="view-reminders" class="view-section" hidden></section>
+      </main>
+    </div>
+
+    <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile navigation">
+      <button type="button" class="mobile-nav-item" data-route="overview">Overview</button>
+      <button type="button" class="mobile-nav-item" data-route="accounts">Accounts</button>
+      <button type="button" class="mobile-nav-item" data-route="transactions">Ledger</button>
+      <button type="button" class="mobile-nav-item" data-route="reminders">Reminders</button>
+    </nav>
+  </div>
+
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

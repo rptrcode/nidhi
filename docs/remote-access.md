@@ -1,9 +1,12 @@
-# Remote access on the OCI VM
+# Remote access on colorcode-vm
 
-Public endpoint: `https://nidhi.example.com`. The DNS zone for
-`example.com` needs an A record named `nidhi` with value `203.0.113.10`.
-Check that the name resolves before expecting Caddy to issue a certificate.
-Use synthetic data for the initial deployment and smoke test.
+The public endpoint is `https://nidhi.siritech.cc`. The Spaceship A record
+for `nidhi` resolves to `129.225.100.249` and Caddy serves a trusted certificate.
+Use synthetic data for deployment verification and the Galaxy smoke test.
+For a browser check, open `https://nidhi.siritech.cc/` (Desktop Web shell) or
+`https://nidhi.siritech.cc/api/health`. All `/api/*` data endpoints remain
+owner-protected (`401` without sign-in), while `/docs`, `/openapi.json`, and
+unlisted paths return `404`.
 
 ## Desktop
 
@@ -14,12 +17,34 @@ Use synthetic data for the initial deployment and smoke test.
 2. Create a dedicated SSH key under `~/.config/nidhi/` and copy only its public
    key to the OCI tunnel account. Install `deploy/desktop/ssh_config.example`
    as `~/.config/nidhi/ssh_config` and verify the VM host key against the
-   established `the OCI VM` connection.
+   established `colorcode-vm` connection.
 3. Install the two units in `~/.config/systemd/user/`. Run
    `systemctl --user daemon-reload` and
    `systemctl --user enable --now nidhi-api.service nidhi-tunnel.service`.
    A user manager must remain running for access after logout. Check the host's
    lingering configuration if unattended access is required.
+
+### Updating the development API
+
+The Android remote build and the development API use the same checkout. After
+changing an API request model or route, run the focused backend tests, then
+restart the API so Uvicorn loads the current code:
+
+```bash
+systemctl --user restart nidhi-api.service
+systemctl --user is-active nidhi-api.service
+curl --fail http://127.0.0.1:9169/api/health
+```
+
+Before installing the matching Android build, verify the changed protected
+route is present through the public HTTPS endpoint. An unauthenticated request
+should return `401`, which confirms the route exists and remains protected. A
+`404` indicates either the running API has not loaded the expected route or
+`deploy/oci/Nidhi.Caddyfile` does not allowlist the new path yet — update
+`deploy/oci/Nidhi.Caddyfile` and reload Caddy on `colorcode-vm` whenever a new
+FastAPI route is added. Use the same checkout for the API and Android build
+during development. No separate client versioning is needed for this
+single-user development workflow.
 
 ## OCI
 

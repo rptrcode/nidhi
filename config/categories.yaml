@@ -1,0 +1,256 @@
+# Default categories and merchant keyword rules for Nidhi Wealth.
+# Override privately by setting NIDHI_CONFIG_DIR to a host-local directory
+# containing your own categories.yaml file.
+
+categories:
+  - name: Groceries
+    color_hex: "#10B981"
+    icon: shopping_cart
+    keywords:
+      - bigbasket
+      - blinkit
+      - zepto
+      - instamart
+      - dmart
+      - reliance fresh
+      - more supermarket
+      - spencer
+      - grocery
+      - groceries
+      - supermarket
+      - kirana
+
+  - name: Dining
+    color_hex: "#EC4899"
+    icon: utensils
+    keywords:
+      - swiggy
+      - zomato
+      - dominos
+      - pizza
+      - starbucks
+      - cafe
+      - coffee
+      - restaurant
+      - bakery
+      - biryani
+      - hotel
+      - food
+
+  - name: Fuel
+    color_hex: "#EF4444"
+    icon: fuel
+    keywords:
+      - hpcl
+      - iocl
+      - bpcl
+      - indian oil
+      - bharat petroleum
+      - hindustan petroleum
+      - shell
+      - nayara
+      - petrol
+      - diesel
+      - fuel
+      - cng
+
+  - name: Car/Bike
+    color_hex: "#0EA5E9"
+    icon: car
+    keywords:
+      - service center
+      - garage
+      - puncture
+      - tyre
+      - fastag
+      - toll
+      - parking
+      - mechanic
+      - car wash
+      - bike service
+      - puc
+
+  - name: Utilities
+    color_hex: "#F59E0B"
+    icon: zap
+    keywords:
+      - bescom
+      - mescom
+      - tangedco
+      - msebl
+      - tata power
+      - adani electricity
+      - electricity
+      - broadband
+      - airtel
+      - jio
+      - act fibernet
+      - vi postpaid
+      - gas
+      - indane
+      - hp gas
+      - bharat gas
+      - water bill
+      - recharge
+
+  - name: Rent
+    color_hex: "#64748B"
+    icon: home
+    keywords:
+      - rent
+      - nobroker
+      - cred rent
+      - maintenance
+      - society
+
+  - name: Health
+    color_hex: "#14B8A6"
+    icon: heart
+    keywords:
+      - apollo
+      - 1mg
+      - pharmeasy
+      - netmeds
+      - medplus
+      - pharmacy
+      - hospital
+      - clinic
+      - doctor
+      - diagnostic
+      - lab
+      - medical
+
+  - name: Insurance
+    color_hex: "#0D9488"
+    icon: shield
+    keywords:
+      - lic
+      - star health
+      - hdfc ergo
+      - icici lombard
+      - acko
+      - digit
+      - policybazaar
+      - bajaj allianz
+      - max bupa
+      - niva bupa
+      - insurance
+      - premium
+
+  - name: Shopping
+    color_hex: "#A855F7"
+    icon: shopping_bag
+    keywords:
+      - amazon
+      - flipkart
+      - myntra
+      - ajio
+      - nykaa
+      - meesho
+      - decathlon
+      - croma
+      - reliance digital
+      - ikea
+
+  - name: Entertainment
+    color_hex: "#8B5CF6"
+    icon: film
+    keywords:
+      - netflix
+      - spotify
+      - hotstar
+      - prime video
+      - bookmyshow
+      - pvr
+      - inox
+      - youtube
+      - movie
+      - cinema
+
+  - name: Education
+    color_hex: "#3B82F6"
+    icon: book
+    keywords:
+      - udemy
+      - coursera
+      - tuition
+      - school
+      - college
+      - fee
+      - books
+      - bookstore
+      - kindle
+
+  - name: Travel
+    color_hex: "#06B6D4"
+    icon: map
+    keywords:
+      - uber
+      - ola
+      - rapido
+      - irctc
+      - makemytrip
+      - goibibo
+      - redbus
+      - indigo
+      - air india
+      - vistara
+      - metro
+      - namma metro
+      - flight
+      - train
+
+  - name: EMI/Loan
+    color_hex: "#DC2626"
+    icon: percent
+    keywords:
+      - emi
+      - loan
+      - bajaj finserv
+      - nach
+      - ecs
+
+  - name: Investments
+    color_hex: "#059669"
+    icon: trending_up
+    keywords:
+      - zerodha
+      - groww
+      - kuvera
+      - coin
+      - upstox
+      - sip
+      - mutual fund
+      - ppf
+      - nps
+      - iccl
+      - bse star
+
+  - name: Salary
+    color_hex: "#16A34A"
+    icon: briefcase
+    keywords:
+      - salary
+      - payroll
+      - stipend
+
+  - name: Refund/Cashback
+    color_hex: "#22C55E"
+    icon: gift
+    keywords:
+      - refund
+      - cashback
+      - reversal
+      - reward
+
+  - name: ATM Withdrawal
+    color_hex: "#475569"
+    icon: banknote
+    keywords:
+      - atm
+      - cash withdrawal
+
+  - name: Other
+    color_hex: "#94A3B8"
+    icon: tag
+    keywords: []

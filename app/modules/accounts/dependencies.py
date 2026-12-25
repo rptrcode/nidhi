@@ -10,8 +10,9 @@ from .service import AccountBalanceService, AccountService
 
 
 def get_account_service(request: Request) -> AccountService:
-    """Wire the account service to the database selected at startup."""
-    return AccountService(SQLiteAccountRepository(request.app.state.database_path))
+    """Wire the account service to the database and delete hooks configured at startup."""
+    delete_hooks = getattr(request.app.state, "account_delete_hooks", None)
+    return AccountService(SQLiteAccountRepository(request.app.state.database_path, delete_hooks))
 
 
 AccountServiceDep = Annotated[AccountService, Depends(get_account_service)]

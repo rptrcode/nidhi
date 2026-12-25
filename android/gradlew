@@ -88,6 +88,28 @@ APP_BASE_NAME=${0##*/}
 # Discard cd standard output in case $CDPATH is set (https://github.com/gradle/gradle/issues/25036)
 APP_HOME=$( cd -P "${APP_HOME:-./}" > /dev/null && printf '%s\n' "$PWD" ) || exit
 
+# Prefer the shared Gradle user home, but use an ignored project-local cache
+# when the current session cannot write the host cache (for example, a sandbox).
+GRADLE_USER_HOME_CANDIDATE=${GRADLE_USER_HOME:-${HOME:-}/.gradle}
+if mkdir -p "$GRADLE_USER_HOME_CANDIDATE" 2>/dev/null && \
+        GRADLE_CACHE_PROBE=$(mktemp "$GRADLE_USER_HOME_CANDIDATE/.gradle-write-probe.XXXXXX" 2>/dev/null); then
+    rm -f "$GRADLE_CACHE_PROBE"
+    GRADLE_USER_HOME=$GRADLE_USER_HOME_CANDIDATE
+else
+    GRADLE_USER_HOME=$APP_HOME/.gradle-user-home
+    if ! mkdir -p "$GRADLE_USER_HOME" 2>/dev/null; then
+        echo "The shared Gradle cache is read-only and the project fallback cache cannot be created." >&2
+        exit 1
+    fi
+    if ! GRADLE_CACHE_PROBE=$(mktemp "$GRADLE_USER_HOME/.gradle-write-probe.XXXXXX" 2>/dev/null); then
+        echo "The project-local Gradle fallback cache is not writable." >&2
+        exit 1
+    fi
+    rm -f "$GRADLE_CACHE_PROBE"
+    echo "Shared Gradle cache is read-only. Using $GRADLE_USER_HOME" >&2
+fi
+export GRADLE_USER_HOME
+
 # Use the maximum available, or set MAX_FD != -1 to use that value.
 MAX_FD=maximum
 

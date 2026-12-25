@@ -30,7 +30,22 @@ def test_review_and_concurrent_replay(tmp_path: Path, monkeypatch: pytest.Monkey
         payload = {"message": ALERT, "account_id": accounts[0]["id"]}
 
         assert client.post(f"{EXPENSES}/sms/preview", json={"message": ALERT}).json() == {
-            "amount_paise": 12_550, "account_suffix": "4521",
+            "amount_paise": 12_550, "account_suffix": "4521", "account_type": "bank",
+            "bank": None, "suggested_account_id": None, "account_match_count": 0,
+            "transaction_type": "expense", "description": None, "transaction_date": None,
+            "suggested_category_id": None, "suggested_category_name": None,
+        }
+        sbi_card_alert = (
+            "Rs.790.00 spent on your SBI Credit Card ending 5529 at AMAZONPAYINDIAPRIVA "
+            "on 19/12/26. Trxn. not done by you? Report at https\\://sbicard.com/Dispute"
+        )
+        sbi_preview = client.post(f"{EXPENSES}/sms/preview", json={"message": sbi_card_alert}).json()
+        assert sbi_preview["suggested_category_name"] == "Shopping"
+        assert sbi_preview["suggested_category_id"] is not None
+        assert {k: v for k, v in sbi_preview.items() if k not in {"suggested_category_id", "suggested_category_name"}} == {
+            "amount_paise": 79_000, "account_suffix": "5529", "account_type": "credit_card",
+            "bank": "SBI", "suggested_account_id": None, "account_match_count": 0,
+            "transaction_type": "expense", "description": None, "transaction_date": None,
         }
         assert client.get(EXPENSES).json() == []
         assert client.get("/api/accounts").json() == accounts
@@ -89,7 +104,16 @@ def test_captured_replay_and_unique_sms_match(tmp_path: Path, monkeypatch: pytes
         assert client.post(match_url, json={"suffix": "4521"}).json() == {"account_id": None}
 
         receipt = sha256(" ".join(ALERT.split()).casefold().encode()).hexdigest()
-        payload = {"receipt": receipt, "account_id": account["id"], "amount_paise": 12_550}
+        # Mirror every field sent by Android's BankSmsApi.saveCaptured request.
+        payload = {
+            "account_id": account["id"],
+            "amount_paise": 12_550,
+            "receipt": receipt,
+            "account_type": "bank",
+            "transaction_type": "expense",
+            "description": "Demo SMS capture",
+            "transaction_date": "2026-12-24",
+        }
         captured_url = f"{EXPENSES}/sms/captured"
         saved = client.post(captured_url, json=payload)
         saved.raise_for_status()
@@ -100,6 +124,39 @@ def test_captured_replay_and_unique_sms_match(tmp_path: Path, monkeypatch: pytes
         assert client.post(captured_url, json={**payload, "amount_paise": 100}).status_code == 409
         assert client.get(EXPENSES).json() == [saved.json()]
         assert client.get("/api/accounts").json()[0]["balance_paise"] == 87_450
+
+
+def test_captured_card_purchase_is_saved_against_card_account(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "captured-card.db"
+    monkeypatch.setenv("NIDHI_DB_PATH", str(database))
+    password = "isolated card capture password"
+    configure_auth(database).provision(password)
+    with TestClient(app) as client:
+        signed_in = client.post("/api/auth/sign-in", json={"password": password})
+        signed_in.raise_for_status()
+        client.headers["Authorization"] = f"Bearer {signed_in.json()['access_token']}"
+        card_response = client.post("/api/accounts", json={
+            "name": "Axis 7131", "account_type": "credit_card", "sms_suffix": "7131",
+            "opening_balance_paise": 0, "credit_limit_paise": 100_000, "payment_due_day": 12,
+        })
+        card_response.raise_for_status()
+        card = card_response.json()
+        assert client.post("/api/accounts/sms-match", json={
+            "suffix": "7131", "bank": "AXIS", "account_type": "credit_card",
+        }).json() == {"account_id": card["id"]}
+
+        payload = {
+            "account_id": card["id"], "amount_paise": 22_000,
+            "receipt": "a" * 64, "account_type": "credit_card", "description": "Demo Merchant",
+        }
+        saved = client.post(f"{EXPENSES}/sms/captured", json=payload)
+        saved.raise_for_status()
+        assert saved.json()["description"] == "Demo Merchant"
+        assert client.post(f"{EXPENSES}/sms/captured", json=payload).json() == saved.json()
+        assert client.get(EXPENSES).json() == [saved.json()]
+        assert client.get("/api/accounts").json()[0]["balance_paise"] == 22_000
 
 
 def test_recognized_sender_disambiguates_saved_suffix(

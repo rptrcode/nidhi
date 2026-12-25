@@ -1,6 +1,6 @@
-nidhi.example.com {
+nidhi.siritech.cc {
     @nidhi {
-        path /api/health /api/auth/sign-in /api/auth/sign-out /api/accounts /api/transactions/expenses /api/backups/status
+        path / /static/* /api/health /api/auth/sign-in /api/auth/sign-out /api/accounts /api/accounts/* /api/categories /api/categories/* /api/transactions/expenses /api/transactions/expenses/* /api/transactions/incomes /api/transactions/incomes/* /api/transactions/card-payments /api/reminders/statements /api/reminders/config /api/reminders/bills /api/reminders/bills/* /api/analytics/summary /api/analytics/quotas /api/analytics/quotas/* /api/backups/status
     }
 
     handle @nidhi {

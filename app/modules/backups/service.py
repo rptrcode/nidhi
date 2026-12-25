@@ -3,7 +3,6 @@
 import json
 import os
 import shutil
-import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -40,7 +39,7 @@ def create_snapshot(source: Path, archive: Path, storage: SnapshotStorage) -> Pa
                 output.writestr(MANIFEST_NAME, json.dumps(manifest))
                 output.write(database, DATABASE_NAME)
             _publish(staged_archive, archive)
-    except (OSError, sqlite3.Error, BadZipFile) as error:
+    except (OSError, BadZipFile) as error:
         raise BackupError(f"Could not create snapshot: {error}") from error
     return archive
 
@@ -58,7 +57,7 @@ def restore_snapshot(archive: Path, destination: Path, storage: SnapshotStorage)
             if any(destination.iterdir()):
                 raise BackupError("Restore directory is no longer empty.")
             _publish(database, destination / DATABASE_NAME)
-    except (OSError, sqlite3.Error, BadZipFile, RuntimeError, ValueError) as error:
+    except (OSError, BadZipFile, RuntimeError, ValueError) as error:
         raise BackupError(f"Could not restore snapshot: {error}") from error
     return destination / DATABASE_NAME
 

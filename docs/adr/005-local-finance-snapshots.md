@@ -16,4 +16,8 @@ database against the schema created by the current release and SQLite's integrit
 checks. It publishes into an empty directory with an atomic hard link and
 requires a filesystem that supports hard links. The archive is plaintext and
 supports local recovery. Encryption and Drive transport belong to step 1.5.
-Future schema changes need an explicit restore compatibility or migration path.
+While Nidhi Wealth is in pre-release development (unpublished, no customers),
+restore validates strictly against the current release schema without maintaining
+backward-compatibility matrices for older development snapshots. Explicit schema
+migrations and cross-version restore compatibility will be introduced only once
+the app is published for live use.

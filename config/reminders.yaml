@@ -1,0 +1,15 @@
+# Default reminder lead times and scheduling preferences for Nidhi Wealth.
+# Override privately by setting NIDHI_CONFIG_DIR to a host-local directory
+# containing your own reminders.yaml file.
+
+default_notification_hour: 9
+default_calendar_duration_minutes: 30
+
+lead_days_by_type:
+  utility: 3
+  subscription: 3
+  insurance: 15
+  rent: 3
+  loan_emi: 5
+  vehicle: 15
+  other: 3

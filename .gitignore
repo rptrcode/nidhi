@@ -11,6 +11,8 @@ data/*.db-shm
 .DS_Store
 
 /android/.gradle/
+/android/.gradle-user-home/
 /android/.kotlin/
 /android/**/build/
 /android/local.properties
+*.hprof

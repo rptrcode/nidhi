@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.core.database import connect
 from app.main import app
-from app.modules import accounts, transactions
+from app.modules import accounts, analytics, categories, reminders, transactions
 from app.modules.auth import configure_auth
 
 
@@ -31,11 +31,16 @@ def _backup(database: Path, *arguments: str | Path) -> subprocess.CompletedProce
 def live_finance(tmp_path: Path) -> Iterator[Path]:
     database = tmp_path / "source.db"
     accounts.initialize_schema(database)
+    categories.initialize_schema(database)
     transactions.initialize_schema(database)
+    reminders.initialize_schema(database)
+    analytics.initialize_schema(database)
     configure_auth(database).provision("isolated fixture password")
     with connect(database) as live:
         assert live.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
-        live.execute("INSERT INTO accounts VALUES (1, 'Demo Bank', 87500)")
+        live.execute(
+            "INSERT INTO accounts (id, name, balance_paise) VALUES (1, 'Demo Bank', 87500)"
+        )
         live.execute("""
             INSERT INTO expenses (id, account_id, description, amount_paise)
             VALUES (1, 1, 'Groceries', 12500)
@@ -67,7 +72,9 @@ def test_snapshot_restores_committed_data_without_owner_state(
 
     for database in (live_finance, restored):
         with connect(database) as connection:
-            assert tuple(connection.execute("SELECT * FROM accounts").fetchone()) == (
+            assert tuple(connection.execute(
+                "SELECT id, name, balance_paise FROM accounts"
+            ).fetchone()) == (
                 1, "Demo Bank", 87500
             )
             expense = connection.execute(
@@ -131,23 +138,47 @@ def test_restore_rejects_invalid_archives(
     assert not list(destination.iterdir())
 
 
-def test_restore_pre_sms_snapshot(live_finance: Path, tmp_path: Path) -> None:
+def test_snapshot_and_restore_reject_incompatible_schema(
+    live_finance: Path, snapshot: Path, tmp_path: Path
+) -> None:
     with connect(live_finance) as connection:
-        connection.execute("DROP TABLE expense_sms_receipts")
-        connection.execute("DROP TABLE account_sms_banks")
-        connection.execute("DROP TABLE account_sms_suffixes")
+        connection.execute("DROP TABLE statement_reminders")
 
-    archive = tmp_path / "pre-sms.zip"
-    result = _backup(live_finance, "snapshot", archive)
-    assert result.returncode == 0, result.stderr
+    mismatched_snapshot = tmp_path / "mismatched.zip"
+    result = _backup(live_finance, "snapshot", mismatched_snapshot)
+    assert result.returncode == 1
+    assert "incompatible with this release" in result.stderr
+    assert not mismatched_snapshot.exists()
 
-    destination = tmp_path / "restore-pre-sms"
+    mismatched_db = tmp_path / "mismatched.sqlite3"
+    accounts.initialize_schema(mismatched_db)
+    transactions.initialize_schema(mismatched_db)
+    with ZipFile(snapshot) as source, ZipFile(mismatched_snapshot, "x") as output:
+        output.writestr("manifest.json", source.read("manifest.json"))
+        output.write(mismatched_db, "finance.sqlite3")
+
+    destination = tmp_path / "restore-mismatched"
     destination.mkdir()
-    result = _backup(live_finance, "restore", archive, destination)
-    assert result.returncode == 0, result.stderr
-    restored = destination / "finance.sqlite3"
-    accounts.initialize_schema(restored)
-    transactions.initialize_schema(restored)
-    with connect(restored) as connection:
-        assert connection.execute("SELECT COUNT(*) FROM expense_sms_receipts").fetchone()[0] == 0
-        assert connection.execute("SELECT amount_paise FROM expenses").fetchone()[0] == 12_500
+    result = _backup(live_finance, "restore", mismatched_snapshot, destination)
+    assert result.returncode == 1
+    assert "incompatible with this release" in result.stderr
+    assert not list(destination.iterdir())
+
+
+def test_backups_service_has_no_sqlite3_import() -> None:
+    """Keep backups/service.py pure by confining sqlite3 to the repository."""
+    import ast
+
+    service_path = Path(__file__).resolve().parents[1] / "app" / "modules" / "backups" / "service.py"
+    tree = ast.parse(service_path.read_text(encoding="utf-8"))
+    imported_modules = {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    } | {
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module is not None
+    }
+    assert "sqlite3" not in imported_modules

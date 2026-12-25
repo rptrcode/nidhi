@@ -14,6 +14,13 @@ This guide tracks resolved non-trivial issues, root causes, and fixes for NidhiW
 - **Symptoms:** The Galaxy appears in ADB after reconnecting, but owner sign-in reports a connection error.
 - **Fix:** Check `adb reverse --list`, then re-create the forwarding rule for the intended disposable FastAPI instance and confirm health through USB before retrying sign-in.
 
+## Scan Inbox Crashes While Requesting SMS Permission
+
+- **Symptoms:** Tapping **Scan inbox** crashes the Android app with `IllegalArgumentException: Can only use lower 16 bits for requestCode`.
+- **Root cause:** `MainActivity` uses `FragmentActivity` for AndroidX biometric prompts. Biometric 1.1.0 pulled Fragment 1.2.5, which conflicts with the Activity Result permission launcher from Activity 1.10.1.
+- **Fix:** Pin `androidx.fragment:fragment-ktx` to 1.9.2 in `android/app/build.gradle.kts`. The resolved remote runtime selects Fragment 1.9.2 for both the direct dependency and Biometric's older transitive requirement. Clear transaction-review feedback when a history scan starts so a previous account-save error is not shown as a scan result.
+- **Verification:** The HTTPS remote build and `testRemoteUnitTest` pass. The resolved runtime dependency report selects Fragment 1.9.2. The final APK is installed. A live **Scan inbox** attempt should still be checked after relaunch to confirm the SMS permission request and selected date range complete without a crash.
+
 ## Android CLI Gradle Build Reports Empty Java Trust Anchors
 
 - **Symptoms:** The Gradle wrapper starts, then HTTPS requests fail with `the trustAnchors parameter must be non-empty`.

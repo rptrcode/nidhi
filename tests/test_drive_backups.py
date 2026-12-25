@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.core.database import connect
 from app.core.exceptions import BackupError
 from app.main import app
-from app.modules import accounts, transactions
+from app.modules import accounts, reminders, transactions
 from app.modules.auth import configure_auth
 from app.modules.backups.cloud_service import restore_encrypted_backup, upload_backup
 from app.modules.backups.drive import AgeEncryption, RcloneDriveStore
@@ -49,8 +49,12 @@ def test_encrypted_drive_round_trip_and_failed_upload(
     database = tmp_path / "source.db"
     accounts.initialize_schema(database)
     transactions.initialize_schema(database)
+    reminders.initialize_schema(database)
     with connect(database) as connection:
-        connection.execute("INSERT INTO accounts VALUES (1, 'Synthetic account', 87500)")
+        connection.execute(
+            "INSERT INTO accounts (id, name, balance_paise) "
+            "VALUES (1, 'Synthetic account', 87500)"
+        )
         connection.execute("""
             INSERT INTO expenses (id, account_id, description, amount_paise)
             VALUES (1, 1, 'Synthetic expense', 12500)

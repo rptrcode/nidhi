@@ -3,6 +3,19 @@
 A single-user personal finance app for India. The current release path uses a
 Kotlin and Jetpack Compose Android client with a FastAPI and SQLite backend.
 
+## Documentation
+
+| Document | Purpose |
+|---|---|
+| [docs/roadmap.md](docs/roadmap.md) | Active execution plan, architectural hardening (`A1`–`A5`), and delivery phases (`0`–`4`) |
+| [docs/features.md](docs/features.md) | Master status catalog of all committed features by area |
+| [docs/ideas.md](docs/ideas.md) | Uncommitted / future ideas and open design decisions |
+| [docs/remote-access.md](docs/remote-access.md) | OCI + Caddy HTTPS + reverse SSH tunnel runbook |
+| [docs/local-backup.md](docs/local-backup.md) | Local SQLite snapshot and restore verification guide |
+| [docs/drive-backup.md](docs/drive-backup.md) | Encrypted Google Drive backup and recovery runbook |
+| [docs/adr/](docs/adr/) | Architectural Decision Records (`001`–`007`) |
+| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Known issues, root causes, and verified fixes |
+
 ## Architecture
 
 ### Deployment
@@ -13,7 +26,7 @@ flowchart LR
     Edge -->|Loopback 19169| Forward["Reverse SSH forward"]
     Forward -->|Desktop loopback 9169| API["FastAPI · desktop"]
     Phone -.->|USB forwarding during local development| API
-    API --> Finance[("SQLite · accounts and expenses")]
+    API --> Finance[("SQLite · accounts, ledger, SMS receipts & reminders")]
     API --> Auth[("Separate SQLite · owner and sessions")]
     Finance -->|Online snapshot| Job["Desktop backup job"]
     Job -->|age ciphertext via rclone| Drive[("Google Drive")]
@@ -122,13 +135,19 @@ Send the owner password to `POST /api/auth/sign-in` as a JSON `password`
 field, then pass the returned token as `Authorization: Bearer <token>` on
 finance requests. `POST /api/auth/sign-out` revokes the current token. The
 runtime API disables OpenAPI and interactive docs. The Android app prompts for
-the owner password and keeps the session in memory until sign-out, expiry, or
-process exit.
+the owner password. The owner can opt in to saving the expiring bearer session
+on the phone. Android Keystore encrypts the token and requires device
+authentication to use the key. The app accepts a strong biometric or the phone's
+screen-lock credential where supported. Sign-out, server rejection, and token
+expiry clear the saved session. The owner password is never stored by Android.
 
 The core and prototype use the same default port, so run one at a time.
 
 The core initializes `data/nidhi_core.db` on startup and requires SQLite 3.37 or
 newer. Set `NIDHI_DB_PATH` to another SQLite file to run with disposable data.
+Because the app is still in pre-release development (unpublished, no customers),
+schema updates carry no backward-compatibility guarantee — recreate disposable
+development databases after schema changes.
 
 ### Local finance snapshots
 
@@ -161,6 +180,19 @@ curl -H "Authorization: Bearer $NIDHI_SESSION_TOKEN" http://127.0.0.1:9169/api/a
 The API returns the saved account with `balance_paise`, `account_type`, and
 `currency`.
 
+Remove an account with its ID only after confirming the permanent deletion in
+the Android app. This also deletes that account's expenses, SMS receipts and
+links, and card-payment records involving it. Supported alerts can be imported
+again from SMS, while deleted ledger history cannot be restored from the app.
+
+```bash
+curl -X DELETE -H "Authorization: Bearer $NIDHI_SESSION_TOKEN" \
+  http://127.0.0.1:9169/api/accounts/1
+```
+
+The endpoint returns HTTP 204 after deletion and HTTP 404 when the account ID
+does not exist.
+
 Record an expense against a saved account. For this example, use the account ID
 returned by the create request.
 
@@ -173,25 +205,71 @@ curl -H "Authorization: Bearer $NIDHI_SESSION_TOKEN" http://127.0.0.1:9169/api/t
 Expense amounts are positive integer paise. The API returns HTTP 409 if the
 expense exceeds the account balance.
 
-### Manual bank SMS import
+Record and list income with `POST` and `GET /api/transactions/incomes`. Income
+credits a bank account and is rejected for credit cards. `PUT
+/api/transactions/expenses/{id}` and `PUT /api/transactions/incomes/{id}` edit
+the description and amount while reconciling the account balance atomically.
+Reducing an income cannot debit more than the bank balance, and increasing a
+purchase still checks funds or the card limit.
 
-In the Android debug build, open **Finance → Bank alerts → Paste SMS**. Paste one
-supported bank debit alert, review its amount and masked account suffix, select
-the saved bank account, and save. Try this synthetic alert against a disposable
-account with at least ₹125.50.
+Account activity is available as a bounded page. It combines expenses and
+credit-card payments, including payment entries on both the bank and card
+accounts. `limit` defaults to 20 and is capped at 100. `offset` starts at zero.
+
+```bash
+curl -H "Authorization: Bearer $NIDHI_SESSION_TOKEN" \
+  "http://127.0.0.1:9169/api/transactions/expenses/by-account/1?limit=20&offset=0"
+```
+
+Each activity item includes `transaction_type` (`expense`, `income`, or `card_payment`),
+and the response includes `has_more` for pagination. The Android Overview
+groups bank and credit-card accounts separately. Selecting an account opens its
+detail view with the paginated activity table. Wallet and cash account types
+remain on the roadmap.
+
+### Manual bank and credit-card SMS import
+
+In the Android remote build, open **Finance → Bank alerts → Paste SMS**. Paste
+one supported bank debit, ATM withdrawal, HDFC bank-credit, HDFC RTGS payment,
+or credit-card purchase alert and review its amount, direction, date, and
+account details. A
+unique saved-account match is preselected when the alert includes a masked
+account suffix. With no
+match, the app offers a new account draft using the detected bank or card type
+and suffix. Credit limit and payment due day still need to be entered by the
+owner before saving the card.
+
+HDFC deposit alerts such as salary and NEFT credits are reviewed as income and
+credit the selected bank account after confirmation. An HDFC RTGS message of
+the form `RTGS Money Deposited~…~To …` is treated as an outgoing expense. Since
+that format does not include a masked source-account number, choose the bank
+account to debit during review. It never creates an income entry or posts
+automatically.
+
+An ATM withdrawal is reviewed as an expense. Balance-only alerts are ignored
+because they report a snapshot rather than a new transaction. A message that
+reports both an account debit and another account credit, such as the Citi
+IMPS example, is left unimported until bank-to-bank transfer records are
+supported. It is not recorded as an expense or income.
 
 ```text
 Rs.125.50 debited from A/c XX4521 to DEMO STORE via UPI Ref 634891230122.
 ```
 
 Both endpoints require owner sign-in. Send `{"message":"…"}` to
-`POST /api/transactions/expenses/sms/preview` to receive `amount_paise` and
-`account_suffix` without a write. Send the same message and the selected
+`POST /api/transactions/expenses/sms/preview` to receive `amount_paise`,
+`account_suffix`, `account_type`, issuer `bank`, a unique `suggested_account_id`
+when available, `account_match_count`, `transaction_type`, and parsed
+description/date fields for income alerts without a write. A zero match enables
+the Android new-account draft. Send the same message and the selected
 `account_id` to `POST /api/transactions/expenses/sms` to receive the committed
 expense. Repeating the same alert for the same account returns the existing
 expense. The duplicate check ignores case and repeated or surrounding whitespace in
 the paste. The server stores a fingerprint and the expense without storing the SMS.
-This initial slice supports specific masked bank debit formats, including UPI.
+Paste preview recognizes supported masked bank debit, ATM withdrawal, HDFC
+income-credit, HDFC RTGS outgoing-payment, and credit-card purchase formats.
+Historical income and RTGS alerts join the review queue and require account
+confirmation before recording. Income alerts never use unattended posting.
 Cross-source matching against manually entered expenses is future work.
 
 ### Incoming bank SMS
@@ -224,11 +302,51 @@ returns the committed expense. Manual review uses
 `POST /api/transactions/expenses/sms/captured` with the selected `account_id`.
 Unattended posting, manual review, and paste share the same duplicate receipt.
 
+### Historical bank SMS inbox import
+
+Install the private APK on your Galaxy using Android CLI. In **Finance → Bank
+alerts → Import past bank alerts**, choose the first and last received dates
+in local time. The default is the last 30 days, including today. Tap **Scan
+inbox** and allow Android SMS access when prompted. Historical import works
+independently of the incoming SMS capture switch.
+
+The device scans supported bank debit, HDFC salary-credit, and card-purchase
+formats and queues the structured candidates with their SMS-received dates.
+Raw messages stay on the phone. Choose an alert, confirm its bank account, and
+tap the matching save action. FastAPI
+uses the existing captured-alert endpoint and receipt to prevent a second
+debit, including when the alert was previously posted from another device.
+Income alerts keep their parsed transaction date. They require explicit account
+confirmation and never use unattended posting. An unmatched alert offers a
+per-alert account draft. Multiple new accounts are not created automatically.
+
+Historical scans also recognize supported card statement alerts containing a
+masked card suffix, due date, total, and minimum amount. The app creates a
+server-owned reminder only when that suffix uniquely matches a saved card.
+Repeated scans of the same message return the existing reminder. Unmatched or
+ambiguous statements are reported in the scan summary and are not attached to
+a card. Saved statement reminders appear under **Timeline**. Raw SMS text stays on
+the phone.
+
+The protected `POST /api/reminders/statements` contract accepts `bank`,
+`account_suffix`, ISO `due_date`, `total_amount_paise`,
+`minimum_amount_paise`, and a SHA-256 `receipt`. It returns `created`, `existing`,
+or `unmatched`. `GET /api/reminders/statements` returns saved reminders ordered
+by due date. This slice stores and displays due reminders. Android notification
+scheduling and reminder sync remain in the Phase 4 reminders roadmap work.
+
+Revoke SMS access in Android settings to stop further inbox scans. Pending
+alerts can still be reviewed, saved, or discarded. Manual SMS paste remains
+available.
+
 ## Android shell
 
-The signed-in navigation has four destinations. **Overview** shows bank
-balances and opens Settings. **Finance** groups accounts, expenses, and
-bank alerts. **Tasks** and **Journal** are landing screens for later features.
+The signed-in navigation has four finance destinations. **Overview** shows
+account balances and opens Settings. **Finance** groups accounts, cards,
+expenses, income, and card payments. **Alerts** opens Bank SMS review, paste,
+and historical inbox import. **Timeline** shows Day/Week/Month/Quarter/Year
+cashflow summaries, the interactive finance calendar, and saved card statement
+reminders with Calendar handoff.
 
 Install the [Android CLI](https://developer.android.com/tools/agents/android-cli),
 a JDK (17 or later), Android SDK Platform 36, Build Tools 35.0.0, and Platform
@@ -254,44 +372,41 @@ The screen should display **Connected to FastAPI**. The device log should contai
 [Android CLI build](https://developer.android.com/tools/agents/android-cli/commands/build) ·
 [Android CLI run](https://developer.android.com/tools/agents/android-cli/commands/run)
 
-The emulator uses `http://10.0.2.2:9169` by default. Use an Android phone for
-routine device testing. Enable **USB debugging** in Developer options, connect
-the unlocked phone with a USB data cable, and accept the debugging prompt.
-Keep FastAPI on host loopback port 9169 and use ADB to forward the phone's
-loopback port. Run these commands from `android/`:
+Android app tests must use an HTTPS API endpoint. Do not install or run an
+Android build configured with HTTP, including a loopback URL over ADB reverse
+forwarding. Use the HTTPS-only remote variant and the public OCI endpoint for
+phone smoke tests. Keep loopback FastAPI and USB forwarding for backend or
+transport diagnostics that do not launch the Android app.
+
+To test on the owner's phone, enable **USB debugging** in Developer options,
+connect the unlocked phone, and accept the debugging prompt. Run these commands
+from `android/`:
 
 ```bash
 adb devices
-adb reverse tcp:9169 tcp:9169
-android build :app@debug -- -PnidhiApiBaseUrl=http://127.0.0.1:9169
-android run --apks=app/build/outputs/apk/debug/app-debug.apk
+android build :app@remote -- -PnidhiRemoteApiBaseUrl=https://nidhi.siritech.cc
+android run --apks=app/build/outputs/apk/remote/app-remote.apk
 ```
 
-Confirm `adb devices` shows the phone as `device` before forwarding. If
+Confirm `adb devices` shows the phone as `device` before installation. If
 multiple targets are present, choose the phone with `adb -s SERIAL` and
 `android run --device=SERIAL`.
 
-The Gradle fallback is `./gradlew assembleDebug`; it accepts the same
-`-PnidhiApiBaseUrl` option. HTTP cleartext support is scoped to debug builds.
+The Gradle fallback must use the shared cross-project lock:
+`flock /tmp/android-projects-gradle.lock ./gradlew :app:assembleRemote` with
+the same `-PnidhiRemoteApiBaseUrl` option. The remote variant uses normal TLS
+certificate validation and disables cleartext traffic.
 
-### HTTPS-only remote test build
+The wrapper uses the shared user-level Gradle cache when it is writable. In a
+restricted session where that cache is read-only, `gradlew` automatically uses
+the ignored `android/.gradle-user-home/` fallback for the pinned distribution
+and build caches. No wrapper or Gradle version changes are made.
 
-From `android/`, build a separate remote test APK once the HTTPS hostname is ready:
+### Historical Phase 0 phone smoke test (pre-auth reference)
 
-```bash
-android build :app@remote -- -PnidhiRemoteApiBaseUrl=https://nidhi.example.com
-```
-
-The remote variant uses Android's normal certificate validation and disables
-cleartext HTTP. For local testing, use the USB-forwarded debug build above.
-The Phase 0 phone script predates owner sign-in; its seeded finance flow is
-documented below for the Phase 0 build.
-
-### Phase 0 phone smoke test
-
-With one authorized USB phone connected, start FastAPI on port 9169 with
-`NIDHI_DB_PATH` pointing to a fresh disposable database. Build and install the
-phone debug APK using the USB commands above. From the repository root, run:
+The script below predates owner sign-in and the HTTPS-only physical-phone rule.
+Keep it for reference only; physical-phone tests now use the HTTPS-only
+`remote` variant above. From the repository root:
 
 ```bash
 .venv/bin/python -m pytest -q
@@ -306,7 +421,13 @@ after relaunch. Restart FastAPI with the same disposable database and run:
 .venv/bin/python android/tests/phone_smoke.py verify
 ```
 
-## Prototype quickstart
+## Legacy Prototype Reference (`backend/` & `frontend/`)
+
+The commands and endpoints below apply only to the original prototype under
+`backend/` and `frontend/` (kept as a workflow and parser-fixture reference).
+Production Android SMS flows use `/api/transactions/expenses/sms*` documented above.
+
+### Prototype quickstart
 
 ```bash
 # 1. Create and activate Python virtual environment
